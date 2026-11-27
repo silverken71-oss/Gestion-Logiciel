@@ -13,6 +13,7 @@ import { FileField } from '../../design/components/FileField.js';
 import { useToast } from '../../design/components/Toast.js';
 import { saveBlob } from '../common/helpers.js';
 import { ErrorNote } from '../common/QueryView.js';
+import { useWriteGuard } from '../../offline/OfflineProvider.js';
 
 type Report = Extract<RouteResponse<'importProducts'>, { mode: 'dry-run' }>;
 
@@ -20,6 +21,7 @@ const MAX_BYTES = 2 * 1024 * 1024;
 
 /** Import de produits depuis un fichier CSV : vérification à blanc, puis import. */
 export function ImportPage(): ReactElement {
+  const guard = useWriteGuard();
   usePageTitle('Import de produits');
   const api = useApi();
   const toast = useToast();
@@ -137,7 +139,13 @@ export function ImportPage(): ReactElement {
           )}
           <ErrorNote error={commit.error} title="Import impossible" />
           {report.token && report.errors.length === 0 && (
-            <Button icon="arrow-in" isLoading={commit.isPending} onClick={() => void commit.run()}>
+            <Button
+              disabled={guard.disabled}
+              title={guard.reason}
+              icon="arrow-in"
+              isLoading={commit.isPending}
+              onClick={() => void commit.run()}
+            >
               {`Importer ${report.validRows} produit(s)`}
             </Button>
           )}

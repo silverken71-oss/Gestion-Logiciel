@@ -17,11 +17,13 @@ import { StatusBadge } from '../../design/components/StatusBadge.js';
 import { useToast } from '../../design/components/Toast.js';
 import { LOCATION_TYPE_LABELS, useLocations, type LocationItem } from '../common/lookups.js';
 import { ErrorNote, QueryView } from '../common/QueryView.js';
+import { useWriteGuard } from '../../offline/OfflineProvider.js';
 
 const isKit = (t: LocationType): boolean => t === 'trousse_urgence' || t === 'trousse_visite';
 
 /** Emplacements : salles, réserve, réfrigérateur, trousses (avec périodicité de contrôle). */
 export function LocationsPage(): ReactElement {
+  const guard = useWriteGuard();
   usePageTitle('Emplacements');
   const api = useApi();
   const toast = useToast();
@@ -59,7 +61,12 @@ export function LocationsPage(): ReactElement {
         title="Emplacements"
         intro="Les endroits où le stock est rangé."
         actions={
-          <Button icon="plus" onClick={() => open('new')}>
+          <Button
+            disabled={guard.disabled}
+            title={guard.reason}
+            icon="plus"
+            onClick={() => open('new')}
+          >
             Nouvel emplacement
           </Button>
         }
@@ -97,10 +104,18 @@ export function LocationsPage(): ReactElement {
             ]}
             rowActions={(l) => (
               <span className="cluster">
-                <Button variant="secondary" size="sm" onClick={() => open(l)}>
+                <Button
+                  disabled={guard.disabled}
+                  title={guard.reason}
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => open(l)}
+                >
                   {`Modifier ${l.name}`}
                 </Button>
                 <Button
+                  disabled={guard.disabled}
+                  title={guard.reason}
                   variant="ghost"
                   size="sm"
                   onClick={() =>
@@ -132,8 +147,9 @@ export function LocationsPage(): ReactElement {
               Annuler
             </Button>
             <Button
+              title={guard.reason}
               isLoading={save.isPending}
-              disabled={name.trim() === ''}
+              disabled={guard.disabled || name.trim() === ''}
               onClick={() =>
                 void save.run().then((r) => {
                   if (r) {

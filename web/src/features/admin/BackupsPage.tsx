@@ -18,6 +18,7 @@ import { formatDateTime } from '../../i18n/format.js';
 import common from '../common/common.module.css';
 import { saveBlob } from '../common/helpers.js';
 import { ErrorNote, QueryView } from '../common/QueryView.js';
+import { useWriteGuard } from '../../offline/OfflineProvider.js';
 
 type BackupSettings = RouteResponse<'getBackupSettings'>;
 
@@ -33,6 +34,7 @@ function SettingsCard({
   initial: BackupSettings;
   reload: () => void;
 }): ReactElement {
+  const guard = useWriteGuard();
   const api = useApi();
   const toast = useToast();
   const [dir, setDir] = useState(initial.externalDir ?? '');
@@ -79,6 +81,8 @@ function SettingsCard({
       />
       <ErrorNote error={save.error} title="Réglages non enregistrés" />
       <Button
+        disabled={guard.disabled}
+        title={guard.reason}
         icon="check"
         isLoading={save.isPending}
         onClick={() =>
@@ -97,6 +101,7 @@ function SettingsCard({
 }
 
 function RestoreCard({ onRestored }: { onRestored: () => void }): ReactElement {
+  const guard = useWriteGuard();
   const api = useApi();
   const [file, setFile] = useState<File | null>(null);
   const [staged, setStaged] = useState<RouteResponse<'uploadRestore'> | null>(null);
@@ -140,10 +145,11 @@ function RestoreCard({ onRestored }: { onRestored: () => void }): ReactElement {
       />
       <ErrorNote error={upload.error} title="Fichier refusé" />
       <Button
+        title={guard.reason}
         variant="secondary"
         icon="arrow-in"
         isLoading={upload.isPending}
-        disabled={!file}
+        disabled={guard.disabled || !file}
         onClick={() => void upload.run()}
       >
         Vérifier le fichier
@@ -156,7 +162,12 @@ function RestoreCard({ onRestored }: { onRestored: () => void }): ReactElement {
               {staged.appVersion}).
             </p>
           </Banner>
-          <Button variant="danger" onClick={() => setOpen(true)}>
+          <Button
+            disabled={guard.disabled}
+            title={guard.reason}
+            variant="danger"
+            onClick={() => setOpen(true)}
+          >
             Restaurer cette sauvegarde
           </Button>
         </>
@@ -173,9 +184,10 @@ function RestoreCard({ onRestored }: { onRestored: () => void }): ReactElement {
               Annuler
             </Button>
             <Button
+              title={guard.reason}
               variant="danger"
               isLoading={apply.isPending}
-              disabled={!confirm || code.trim() === ''}
+              disabled={guard.disabled || !confirm || code.trim() === ''}
               onClick={() =>
                 void apply.run().then((ok) => {
                   if (ok) {
@@ -210,6 +222,7 @@ function RestoreCard({ onRestored }: { onRestored: () => void }): ReactElement {
 }
 
 function RotateCard(): ReactElement {
+  const guard = useWriteGuard();
   const api = useApi();
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState('');
@@ -224,6 +237,8 @@ function RotateCard(): ReactElement {
         perdu ou divulgué.
       </p>
       <Button
+        disabled={guard.disabled}
+        title={guard.reason}
         variant="secondary"
         icon="key"
         onClick={() => {
@@ -254,8 +269,9 @@ function RotateCard(): ReactElement {
               Annuler
             </Button>
             <Button
+              title={guard.reason}
               isLoading={rotate.isPending}
-              disabled={password === ''}
+              disabled={guard.disabled || password === ''}
               onClick={() =>
                 void rotate.run().then((r) => {
                   if (r) {
@@ -286,6 +302,7 @@ function RotateCard(): ReactElement {
 
 /** Sauvegardes : réglages, liste, création, téléchargement, restauration, code de récupération. */
 export function BackupsPage(): ReactElement {
+  const guard = useWriteGuard();
   usePageTitle('Sauvegardes');
   const api = useApi();
   const toast = useToast();
@@ -314,6 +331,8 @@ export function BackupsPage(): ReactElement {
         intro="Les sauvegardes sont chiffrées. Gardez-en une copie hors du poste serveur."
         actions={
           <Button
+            disabled={guard.disabled}
+            title={guard.reason}
             icon="shield"
             isLoading={create.isPending}
             onClick={() =>

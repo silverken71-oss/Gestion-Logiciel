@@ -11,6 +11,7 @@ import { NumberField } from '../../design/components/NumberField.js';
 import { useToast } from '../../design/components/Toast.js';
 import { useSession } from '../../session/session-context.js';
 import { ErrorNote, QueryView } from '../common/QueryView.js';
+import { useWriteGuard } from '../../offline/OfflineProvider.js';
 
 type Settings = RouteResponse<'getSettings'>;
 
@@ -24,6 +25,7 @@ export function parseTiers(raw: string): number[] | null {
 }
 
 function SettingsForm({ initial }: { initial: Settings }): ReactElement {
+  const guard = useWriteGuard();
   const api = useApi();
   const toast = useToast();
   const { refresh } = useSession();
@@ -143,7 +145,13 @@ function SettingsForm({ initial }: { initial: Settings }): ReactElement {
         />
       </Card>
       <ErrorNote error={save.error} title="Paramètres non enregistrés" />
-      <Button type="submit" icon="check" isLoading={save.isPending}>
+      <Button
+        disabled={guard.disabled}
+        title={guard.reason}
+        type="submit"
+        icon="check"
+        isLoading={save.isPending}
+      >
         Enregistrer les paramètres
       </Button>
     </form>
