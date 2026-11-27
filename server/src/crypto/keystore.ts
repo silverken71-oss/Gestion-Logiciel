@@ -21,7 +21,14 @@ import { join } from 'node:path';
 
 export const MASTER_KEY_BYTES = 32;
 /** Usages des sous-clés (le libellé HKDF `info` est figé : le changer rend les données illisibles). */
-export const KEY_PURPOSES = ['smtp', 'audit-hmac', 'tls-ca', 'backup-wrap', 'mfa'] as const;
+export const KEY_PURPOSES = [
+  'smtp',
+  'audit-hmac',
+  'tls-ca',
+  'tls-server',
+  'backup-wrap',
+  'mfa',
+] as const;
 export type KeyPurpose = (typeof KEY_PURPOSES)[number];
 
 const HKDF_SALT = Buffer.from('gestion-stock/keystore/v1', 'utf8');

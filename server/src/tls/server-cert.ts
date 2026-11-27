@@ -3,8 +3,13 @@
  * Régénéré (sans toucher à la CA, donc sans réinstallation sur les postes) quand : absent ou
  * illisible, signé par une autre CA, périmé ou à moins de 30 jours de l'être, ou quand les noms /
  * adresses IP de la machine ont changé.
+ *
+ * Clé privée chiffrée au repos (RT2-03) : `tls/server.key.enc` = nonce ‖ tag ‖ PKCS#8 scellé
+ * AES-256-GCM par la sous-clé HKDF `tls-server` (comme `ca.key.enc`), fichier 0600 ; déchiffrée en
+ * mémoire au démarrage uniquement. Un ancien `server.key` en clair est scellé puis supprimé.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { createPrivateKey, X509Certificate } from 'node:crypto';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import './reflect-shim.js';
 import * as x509 from '@peculiar/x509';
@@ -19,11 +24,16 @@ import {
   writePrivateFile,
   type LocalCa,
 } from './ca.js';
+import { open, seal } from '../crypto/aead.js';
+import type { Keystore } from '../crypto/keystore.js';
 import { canonicalIp, sameNames, type CertNames } from './lan-addresses.js';
 
 export const SERVER_CERT_VALIDITY_DAYS = 397;
 export const RENEW_BEFORE_DAYS = 30;
 const DAY_MS = 86_400_000;
+const SERVER_KEY_AAD = 'tls-server';
+export const SERVER_KEY_FILE = 'server.key.enc';
+const LEGACY_KEY_FILE = 'server.key';
 
 export type RenewReason = 'CREATED' | 'EXPIRING' | 'NAMES_CHANGED' | 'INVALID' | 'CA_CHANGED';
 
@@ -103,27 +113,62 @@ async function staleReason(
   return current && sameNames(current, names) ? null : 'NAMES_CHANGED';
 }
 
+function sealKey(keystore: Keystore, keyFile: string, keyPem: string): void {
+  const sealed = seal(keystore.subkey('tls-server'), Buffer.from(keyPem, 'utf8'), SERVER_KEY_AAD);
+  writePrivateFile(keyFile, Buffer.concat([sealed.nonce, sealed.tag, sealed.ciphertext]));
+}
+
+function unsealKey(keystore: Keystore, keyFile: string): string {
+  const raw = readFileSync(keyFile);
+  const sealed = {
+    nonce: raw.subarray(0, 12),
+    tag: raw.subarray(12, 28),
+    ciphertext: raw.subarray(28),
+  };
+  return open(keystore.subkey('tls-server'), sealed, SERVER_KEY_AAD).toString('utf8');
+}
+
+/** Ancien `server.key` en clair : scellé dans `server.key.enc`, puis supprimé. */
+function migrateLegacyKey(keystore: Keystore, dir: string, keyFile: string): void {
+  const legacy = join(dir, LEGACY_KEY_FILE);
+  if (!existsSync(legacy)) return;
+  if (!existsSync(keyFile)) sealKey(keystore, keyFile, readFileSync(legacy, 'utf8'));
+  rmSync(legacy, { force: true });
+}
+
 /** Charge le certificat serveur valide ou en émet un nouveau. */
 export async function ensureServerCert(
   dataDir: string,
   ca: LocalCa,
   wanted: CertNames,
   now: Date,
+  keystore: Keystore,
 ): Promise<ServerCertificate> {
   const names = certifiableNames(wanted, ca);
-  const certFile = join(dataDir, 'tls', 'server.crt');
-  const keyFile = join(dataDir, 'tls', 'server.key');
+  const dir = join(dataDir, 'tls');
+  const certFile = join(dir, 'server.crt');
+  const keyFile = join(dir, SERVER_KEY_FILE);
 
   let reason: RenewReason = 'CREATED';
+  try {
+    migrateLegacyKey(keystore, dir, keyFile);
+  } catch {
+    // Ancienne clé illisible : un nouveau certificat est émis ci-dessous.
+  }
   if (existsSync(certFile) && existsSync(keyFile)) {
     try {
       tightenPermissions(keyFile);
       const cert = new x509.X509Certificate(readFileSync(certFile, 'utf8'));
+      // Clé maîtresse différente (restauration), fichier altéré, clé ne correspondant pas : refus.
+      const keyPem = unsealKey(keystore, keyFile);
+      if (!new X509Certificate(cert.toString('pem')).checkPrivateKey(createPrivateKey(keyPem))) {
+        throw new Error('Clé privée sans rapport avec le certificat');
+      }
       const stale = await staleReason(cert, ca, names, now);
       if (stale === null) {
         return {
           certPem: cert.toString('pem'),
-          keyPem: readFileSync(keyFile, 'utf8'),
+          keyPem,
           names,
           notAfter: cert.notAfter,
           renewed: null,
@@ -136,7 +181,7 @@ export async function ensureServerCert(
   }
 
   const { cert, keyPem } = await issue(ca, names, now);
-  writePrivateFile(keyFile, keyPem);
+  sealKey(keystore, keyFile, keyPem);
   writePrivateFile(certFile, cert.toString('pem'));
   return {
     certPem: cert.toString('pem'),
