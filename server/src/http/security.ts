@@ -16,7 +16,7 @@ import { PasswordHasher, type PasswordHasherOptions } from '../crypto/password.j
 import type { SetupTokenStore } from '../modules/setup/setup-token.js';
 import { checkDeclaredLength, JSON_BODY_LIMIT } from './body-limits.js';
 import { enforceCsrf } from './csrf.js';
-import { createHostMatcher, defaultAllowedHosts } from './host-guard.js';
+import { createHostMatcher, defaultAllowedHosts, type AllowedHosts } from './host-guard.js';
 import { isPrivateAddress } from './ip-guard.js';
 import {
   createRateLimiters,
@@ -39,7 +39,7 @@ import {
 /** Options de sécurité HTTP et d'authentification (`buildApp({ auth })`). */
 export interface AuthOptions {
   /** Noms d'hôte servis (défaut : nom du PC, `.local`, IP LAN, localhost). */
-  allowedHosts?: readonly string[];
+  allowedHosts?: AllowedHosts;
   /** Noms ajoutés aux noms par défaut (ex. nom `ts.net` du canal distant). */
   extraAllowedHosts?: readonly string[];
   /** `--allow-public` : sert aussi les IP publiques (bandeau + audit au démarrage). */
@@ -106,10 +106,13 @@ export function installHttpSecurity(
     { ...DEFAULT_RATE_LIMITS, ...options.rateLimits },
     deps.clock,
   );
-  const hostAllowed = createHostMatcher([
-    ...(options.allowedHosts ?? defaultAllowedHosts()),
-    ...(options.extraAllowedHosts ?? []),
-  ]);
+  const baseHosts = options.allowedHosts ?? defaultAllowedHosts();
+  const extraHosts = options.extraAllowedHosts ?? [];
+  const hostAllowed = createHostMatcher(
+    typeof baseHosts === 'function'
+      ? () => [...baseHosts(), ...extraHosts]
+      : [...baseHosts, ...extraHosts],
+  );
 
   const cache = new WeakMap<FastifyRequest, ResolvedSession | null>();
   const staleCookie = new WeakSet<FastifyRequest>();
