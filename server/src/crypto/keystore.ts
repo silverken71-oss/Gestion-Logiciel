@@ -30,7 +30,7 @@ const IS_POSIX = process.platform !== 'win32';
 export class Keystore {
   /** Version de la clé maîtresse (colonne `secrets.key_id`, rotation future). */
   readonly keyId: string;
-  readonly #master: Buffer;
+  #master: Buffer;
   readonly #cache = new Map<KeyPurpose, Buffer>();
 
   constructor(master: Uint8Array, keyId = 'k1') {
@@ -49,6 +49,16 @@ export class Keystore {
       this.#cache.set(purpose, key);
     }
     return key;
+  }
+
+  /**
+   * Remplace la clé maîtresse en mémoire (restauration d'une sauvegarde issue d'un autre poste,
+   * §5.12). Le fichier `master.key` est écrit par l'appelant ; les sous-clés sont redérivées.
+   */
+  replaceMaster(master: Uint8Array): void {
+    if (master.length !== MASTER_KEY_BYTES) throw new Error('Clé maîtresse : 32 octets attendus');
+    this.#master = Buffer.from(master);
+    this.#cache.clear();
   }
 
   /** Copie de la clé maîtresse brute (uniquement pour l'inclure dans une sauvegarde chiffrée). */
