@@ -1,0 +1,136 @@
+/*
+ * Jetons du design system (§7, WCAG 2.2 AA / RGAA 4.1).
+ *
+ * - Deux blocs seulement : `:root` (clair) et `:root[data-theme='dark']` (sombre). Le thème
+ *   effectif est posé par `design/theme.ts` (préférence mémorisée, sinon `prefers-color-scheme`).
+ * - Les contrastes sont vérifiés par `tokens.test.ts` : texte ≥ 4,5:1, composants et focus ≥ 3:1,
+ *   dans les deux thèmes. Toute nouvelle couleur de texte doit y être ajoutée.
+ * - Un état n'est JAMAIS porté par la seule couleur : `StatusBadge`/`Banner` ajoutent icône + texte.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* ---- Surfaces et texte ---- */
+  --color-bg: #f4f6f8;
+  --color-surface: #ffffff;
+  --color-surface-sunken: #eaeef2;
+  --color-text: #17202b;
+  --color-text-muted: #4b5563;
+  --color-border: #d0d6de;
+  --color-border-strong: #6b7480;
+  --color-overlay: rgb(15 21 28 / 55%);
+
+  /* ---- Action principale ---- */
+  --color-primary: #1d4ed8;
+  --color-primary-hover: #1e40af;
+  --color-on-primary: #ffffff;
+  --color-primary-soft: #e8eefc;
+  --color-link: #1d4ed8;
+  --color-focus: #1d4ed8;
+  --color-focus-halo: #ffffff;
+
+  /* ---- Action destructive ---- */
+  --color-danger: #b91c1c;
+  --color-danger-hover: #991b1b;
+  --color-on-danger: #ffffff;
+
+  /* ---- États (texte foncé sur fond teinté, bordure = texte) ---- */
+  --color-ok: #166534;
+  --color-ok-bg: #dcfce7;
+  --color-low: #9a3412;
+  --color-low-bg: #ffedd5;
+  --color-expiring: #854d0e;
+  --color-expiring-bg: #fef9c3;
+  --color-critical: #b91c1c;
+  --color-critical-bg: #fee2e2;
+  --color-info: #1e40af;
+  --color-info-bg: #dbeafe;
+  --color-neutral: #374151;
+  --color-neutral-bg: #eceff3;
+  --color-cold: #075985;
+  --color-cold-bg: #e0f2fe;
+
+  /* ---- Typographie (base 18 px, jamais < 16 px) ---- */
+  --font-family:
+    'Atkinson Hyperlegible', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-family-mono: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  --text-sm: 0.8889rem; /* 16 px */
+  --text-md: 1rem; /* 18 px */
+  --text-lg: 1.2222rem; /* 22 px */
+  --text-xl: 1.5556rem; /* 28 px */
+  --text-2xl: 2rem; /* 36 px */
+  --line-height: 1.5;
+  --line-height-tight: 1.25;
+  --weight-regular: 400;
+  --weight-bold: 700;
+
+  /* ---- Espacements, rayons, cibles ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --radius: 8px;
+  --radius-full: 999px;
+  --target-min: 44px; /* toutes les cibles (au-delà de WCAG 2.5.8) */
+  --target-main: 48px; /* actions principales */
+  --target-big: 96px; /* gros boutons du tableau de bord */
+  --focus-width: 3px;
+  --border-width: 1px;
+  --content-max: 72rem;
+  --sidebar-width: 16rem;
+  --bottom-nav-height: 64px;
+
+  /* ---- Élévation ---- */
+  --shadow-1: 0 1px 2px rgb(15 21 28 / 8%), 0 1px 3px rgb(15 21 28 / 10%);
+  --shadow-2: 0 8px 24px rgb(15 21 28 / 18%);
+  --z-header: 10;
+  --z-nav: 20;
+  --z-toast: 40;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-bg: #0f151c;
+  --color-surface: #18212b;
+  --color-surface-sunken: #0b1015;
+  --color-text: #e8edf3;
+  --color-text-muted: #aab6c3;
+  --color-border: #2e3b49;
+  --color-border-strong: #8794a3;
+  --color-overlay: rgb(0 0 0 / 70%);
+
+  --color-primary: #8db4ff;
+  --color-primary-hover: #b3ccff;
+  --color-on-primary: #0a1730;
+  --color-primary-soft: #1c2d4d;
+  --color-link: #8db4ff;
+  --color-focus: #8db4ff;
+  --color-focus-halo: #0f151c;
+
+  --color-danger: #fca5a5;
+  --color-danger-hover: #fecaca;
+  --color-on-danger: #450a0a;
+
+  --color-ok: #86efac;
+  --color-ok-bg: #0d2f1c;
+  --color-low: #fdba74;
+  --color-low-bg: #3a1d0b;
+  --color-expiring: #fde047;
+  --color-expiring-bg: #33290a;
+  --color-critical: #fca5a5;
+  --color-critical-bg: #3b1214;
+  --color-info: #93c5fd;
+  --color-info-bg: #172a4a;
+  --color-neutral: #d1d5db;
+  --color-neutral-bg: #262f3a;
+  --color-cold: #7dd3fc;
+  --color-cold-bg: #0c2a3d;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-2: 0 8px 24px rgb(0 0 0 / 55%);
+}

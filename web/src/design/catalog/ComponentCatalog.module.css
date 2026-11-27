@@ -1,0 +1,149 @@
+.page {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4) var(--space-7);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: var(--space-4);
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.swatch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.chip {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+}
+
+.icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.icons li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.c-bg {
+  background: var(--color-bg);
+}
+
+.c-surface {
+  background: var(--color-surface);
+}
+
+.c-surface-sunken {
+  background: var(--color-surface-sunken);
+}
+
+.c-text {
+  background: var(--color-text);
+}
+
+.c-text-muted {
+  background: var(--color-text-muted);
+}
+
+.c-border {
+  background: var(--color-border);
+}
+
+.c-border-strong {
+  background: var(--color-border-strong);
+}
+
+.c-primary {
+  background: var(--color-primary);
+}
+
+.c-primary-soft {
+  background: var(--color-primary-soft);
+}
+
+.c-focus {
+  background: var(--color-focus);
+}
+
+.c-danger {
+  background: var(--color-danger);
+}
+
+.c-ok {
+  background: var(--color-ok);
+}
+
+.c-ok-bg {
+  background: var(--color-ok-bg);
+}
+
+.c-low {
+  background: var(--color-low);
+}
+
+.c-low-bg {
+  background: var(--color-low-bg);
+}
+
+.c-expiring {
+  background: var(--color-expiring);
+}
+
+.c-expiring-bg {
+  background: var(--color-expiring-bg);
+}
+
+.c-critical {
+  background: var(--color-critical);
+}
+
+.c-critical-bg {
+  background: var(--color-critical-bg);
+}
+
+.c-info {
+  background: var(--color-info);
+}
+
+.c-info-bg {
+  background: var(--color-info-bg);
+}
+
+.c-neutral {
+  background: var(--color-neutral);
+}
+
+.c-neutral-bg {
+  background: var(--color-neutral-bg);
+}
+
+.c-cold {
+  background: var(--color-cold);
+}
+
+.c-cold-bg {
+  background: var(--color-cold-bg);
+}
