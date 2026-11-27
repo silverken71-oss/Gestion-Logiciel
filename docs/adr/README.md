@@ -9,3 +9,4 @@ Toute dérogation à `docs/02-architecture.md` est consignée ici (`NNNN-titre.m
 | 0003 | Hachage scrypt plutôt qu'Argon2id/bcrypt (réservé) | à rédiger |
 | [0004](0004-compatibilite-node-22.md) | Compatibilité Node 22.13+ en plus de Node 24 | acceptée |
 | [0005](0005-precisions-socle-wp0.md) | Précisions et renforcements apportés par le socle (WP0) | acceptée |
+| [0070](0070-sauvegarde-audit-wp7.md) | Sauvegarde chiffrée, restauration et audit admin (WP7) | acceptée |
