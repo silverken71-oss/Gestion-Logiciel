@@ -63,6 +63,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     logger: false,
     mailSender: smtp.sender,
     ...options,
+    // Horloge figée : la limite globale par IP (300/min) bloquerait les longues suites de tests.
+    auth: { ...options.auth, rateLimits: { global: null, ...options.auth?.rateLimits } },
     db: testDb.db,
     keystore: Keystore.random(),
     clock,
