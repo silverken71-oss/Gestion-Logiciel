@@ -3,6 +3,7 @@ import { ApiProvider } from './api/api-context.js';
 import { api, type ApiClient } from './api/client.js';
 import { BrowserRouter } from 'react-router';
 import { ErrorBoundary } from './app/ErrorBoundary.js';
+import { OfflineProvider } from './offline/OfflineProvider.js';
 import { ToastProvider } from './design/components/Toast.js';
 import { AppRoutes } from './router.js';
 import { SessionProvider } from './session/session-context.js';
@@ -31,7 +32,9 @@ export function AppProviders({
   return (
     <ApiProvider client={client}>
       <SessionProvider>
-        <ToastProvider>{children}</ToastProvider>
+        <OfflineProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </OfflineProvider>
       </SessionProvider>
     </ApiProvider>
   );

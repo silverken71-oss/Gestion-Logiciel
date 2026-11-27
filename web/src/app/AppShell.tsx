@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Button } from '../design/components/Button.js';
 import { MAIN_CONTENT_ID, SkipLink } from '../design/components/SkipLink.js';
 import { Icon } from '../design/icons/Icon.js';
+import { OfflineBanner } from '../offline/OfflineBanner.js';
 import { SessionTimeout } from '../session/SessionTimeout.js';
 import { useCurrentUser, useSession } from '../session/session-context.js';
 import { BOTTOM_NAV, visibleGroups } from './navigation.js';
@@ -147,6 +148,7 @@ export function AppShell(): ReactElement {
         </nav>
         <main id={MAIN_CONTENT_ID} ref={mainRef} tabIndex={-1} className={styles.main}>
           <div className={styles.mainInner}>
+            <OfflineBanner />
             <Outlet />
           </div>
         </main>

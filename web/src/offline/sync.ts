@@ -1,0 +1,119 @@
+/**
+ * Synchronisation de l'instantané hors ligne (§7.1) : récupération, validation zod avant
+ * stockage, liaison utilisateur + instance, péremption (7 jours) et effacement.
+ */
+import { OfflineSnapshot } from '@gestion-stock/shared/schemas/offline';
+import type { ApiClient } from '../api/client.js';
+import { ApiError } from '../api/errors.js';
+import type { OfflineStore, StoredSnapshot } from './store.js';
+
+export const MAX_SNAPSHOT_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+export const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+
+export interface OfflineCacheOptions {
+  store: OfflineStore;
+  now?: () => Date;
+}
+
+/** Règles de validité du cache (propriétaire, instance, âge) au-dessus d'un magasin brut. */
+export class OfflineCache {
+  private readonly store: OfflineStore;
+  private readonly now: () => Date;
+
+  constructor(options: OfflineCacheOptions) {
+    this.store = options.store;
+    this.now = options.now ?? (() => new Date());
+  }
+
+  /** Instantané relisible pour cet utilisateur ; sinon effacé et `null`. */
+  async read(userId: number): Promise<StoredSnapshot | null> {
+    const stored = await this.store.load();
+    if (!stored) return null;
+    const age = this.now().getTime() - Date.parse(stored.meta.fetchedAt);
+    if (stored.meta.userId !== userId || !(age <= MAX_SNAPSHOT_AGE_MS)) {
+      await this.store.clear();
+      return null;
+    }
+    return stored;
+  }
+
+  /** Dernier instantané valide quel que soit le propriétaire (serveur injoignable dès le démarrage). */
+  async readAny(): Promise<StoredSnapshot | null> {
+    const stored = await this.store.load();
+    if (!stored) return null;
+    const age = this.now().getTime() - Date.parse(stored.meta.fetchedAt);
+    if (!(age <= MAX_SNAPSHOT_AGE_MS)) {
+      await this.store.clear();
+      return null;
+    }
+    return stored;
+  }
+
+  /** Enregistre un instantané ; effacement préalable si l'utilisateur ou l'instance change. */
+  async write(userId: number, snapshot: OfflineSnapshot): Promise<StoredSnapshot> {
+    const current = await this.store.load();
+    if (
+      current &&
+      (current.meta.userId !== userId || current.meta.instanceId !== snapshot.instanceId)
+    )
+      await this.store.clear();
+    const record: StoredSnapshot = {
+      snapshot,
+      meta: { userId, instanceId: snapshot.instanceId, fetchedAt: snapshot.generatedAt },
+    };
+    await this.store.save(record);
+    return record;
+  }
+
+  clear(): Promise<void> {
+    return this.store.clear();
+  }
+}
+
+export type RefreshResult = { status: 'updated'; record: StoredSnapshot } | { status: 'disabled' };
+
+/** Récupère l'instantané du serveur, le valide, le stocke. */
+export async function refreshSnapshot(
+  client: Pick<ApiClient, 'call'>,
+  cache: OfflineCache,
+  userId: number,
+): Promise<RefreshResult> {
+  let raw: unknown;
+  try {
+    raw = await client.call('offlineSnapshot');
+  } catch (e: unknown) {
+    // Consultation hors ligne désactivée par l'administrateur : on n'en garde rien.
+    if (e instanceof ApiError && e.code === 'FORBIDDEN') {
+      await cache.clear();
+      return { status: 'disabled' };
+    }
+    throw e;
+  }
+  const parsed = OfflineSnapshot.safeParse(raw);
+  if (!parsed.success) throw new ApiError('UNEXPECTED_RESPONSE', 200);
+  return { status: 'updated', record: await cache.write(userId, parsed.data) };
+}
+
+export interface SyncSchedulerOptions {
+  refresh: () => Promise<void>;
+  intervalMs?: number;
+  /** Cible des événements de visibilité (tests). */
+  doc?: Pick<Document, 'addEventListener' | 'removeEventListener' | 'visibilityState'>;
+}
+
+/** Rafraîchissement périodique (5 min) et au retour de visibilité de l'onglet. */
+export function startSyncScheduler(options: SyncSchedulerOptions): () => void {
+  const doc = options.doc ?? document;
+  const run = (): void => {
+    void options.refresh().catch(() => undefined);
+  };
+  const timer = setInterval(run, options.intervalMs ?? REFRESH_INTERVAL_MS);
+  const onVisibility = (): void => {
+    if (doc.visibilityState === 'visible') run();
+  };
+  doc.addEventListener('visibilitychange', onVisibility);
+  return () => {
+    clearInterval(timer);
+    doc.removeEventListener('visibilitychange', onVisibility);
+  };
+}
