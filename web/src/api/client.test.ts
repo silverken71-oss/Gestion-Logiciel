@@ -34,6 +34,28 @@ const header = (call: Call, name: string): string | undefined =>
 
 const user = { id: 1, username: 'dr.martin', displayName: 'Dr Martin', role: 'admin' };
 
+describe('ApiClient — GET conditionnel', () => {
+  it('envoie If-None-Match et traite 304 sans erreur', async () => {
+    const { fn, calls } = fakeFetch(new Response(null, { status: 304 }));
+    const client = new ApiClient({ fetch: fn });
+    await expect(client.callConditional('offlineSnapshot', '"v1"')).resolves.toEqual({
+      notModified: true,
+    });
+    expect(header(calls[0]!, 'If-None-Match')).toBe('"v1"');
+  });
+
+  it('retourne le corps et l’ETag sur 200', async () => {
+    const { fn, calls } = fakeFetch(json(200, { a: 1 }, { ETag: '"v2"' }));
+    const client = new ApiClient({ fetch: fn });
+    await expect(client.callConditional('offlineSnapshot', null)).resolves.toEqual({
+      notModified: false,
+      data: { a: 1 },
+      etag: '"v2"',
+    });
+    expect(header(calls[0]!, 'If-None-Match')).toBeUndefined();
+  });
+});
+
 describe('ApiClient — requêtes', () => {
   it('envoie un GET sans corps ni jeton CSRF, en même origine', async () => {
     const { fn, calls } = fakeFetch(json(200, { needsSetup: false }));

@@ -50,7 +50,11 @@ export class OfflineCache {
   }
 
   /** Enregistre un instantané ; effacement préalable si l'utilisateur ou l'instance change. */
-  async write(userId: number, snapshot: OfflineSnapshot): Promise<StoredSnapshot> {
+  async write(
+    userId: number,
+    snapshot: OfflineSnapshot,
+    etag?: string | null,
+  ): Promise<StoredSnapshot> {
     const current = await this.store.load();
     if (
       current &&
@@ -59,10 +63,25 @@ export class OfflineCache {
       await this.store.clear();
     const record: StoredSnapshot = {
       snapshot,
-      meta: { userId, instanceId: snapshot.instanceId, fetchedAt: snapshot.generatedAt },
+      meta: {
+        userId,
+        instanceId: snapshot.instanceId,
+        fetchedAt: snapshot.generatedAt,
+        ...(etag ? { etag } : {}),
+      },
     };
     await this.store.save(record);
     return record;
+  }
+
+  /** 304 : contenu inchangé, l'instantané reste valable ; sa date de fraîcheur est renouvelée. */
+  async touch(record: StoredSnapshot): Promise<StoredSnapshot> {
+    const renewed: StoredSnapshot = {
+      snapshot: record.snapshot,
+      meta: { ...record.meta, fetchedAt: this.now().toISOString() },
+    };
+    await this.store.save(renewed);
+    return renewed;
   }
 
   clear(): Promise<void> {
@@ -70,17 +89,29 @@ export class OfflineCache {
   }
 }
 
-export type RefreshResult = { status: 'updated'; record: StoredSnapshot } | { status: 'disabled' };
+export type RefreshResult =
+  | { status: 'updated'; record: StoredSnapshot }
+  | { status: 'unchanged'; record: StoredSnapshot }
+  | { status: 'disabled' };
 
 /** Récupère l'instantané du serveur, le valide, le stocke. */
 export async function refreshSnapshot(
-  client: Pick<ApiClient, 'call'>,
+  client: Pick<ApiClient, 'callConditional'>,
   cache: OfflineCache,
   userId: number,
 ): Promise<RefreshResult> {
+  const current = await cache.read(userId);
   let raw: unknown;
+  let etag: string | null = null;
   try {
-    raw = await client.call('offlineSnapshot');
+    const res = await client.callConditional('offlineSnapshot', current?.meta.etag ?? null);
+    if (res.notModified) {
+      // 304 sans cache local lisible est impossible (aucun If-None-Match envoyé) : on réessaie à vide.
+      if (!current) throw new ApiError('UNEXPECTED_RESPONSE', 304);
+      return { status: 'unchanged', record: await cache.touch(current) };
+    }
+    raw = res.data;
+    etag = res.etag;
   } catch (e: unknown) {
     // Consultation hors ligne désactivée par l'administrateur : on n'en garde rien.
     if (e instanceof ApiError && e.code === 'FORBIDDEN') {
@@ -91,7 +122,7 @@ export async function refreshSnapshot(
   }
   const parsed = OfflineSnapshot.safeParse(raw);
   if (!parsed.success) throw new ApiError('UNEXPECTED_RESPONSE', 200);
-  return { status: 'updated', record: await cache.write(userId, parsed.data) };
+  return { status: 'updated', record: await cache.write(userId, parsed.data, etag) };
 }
 
 export interface SyncSchedulerOptions {

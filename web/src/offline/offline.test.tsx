@@ -106,13 +106,51 @@ describe('cache hors ligne', () => {
   it('valide la réponse (schéma zod) et efface si la fonction est désactivée', async () => {
     const store = new MemoryOfflineStore();
     const cache = new OfflineCache({ store, now: () => T0 });
-    const good = { call: () => Promise.resolve(SNAPSHOT) } as never;
+    const good = {
+      callConditional: () => Promise.resolve({ notModified: false, data: SNAPSHOT, etag: '"abc"' }),
+    } as never;
     expect((await refreshSnapshot(good, cache, 1)).status).toBe('updated');
-    const bad = { call: () => Promise.resolve({ nope: true }) } as never;
+    const bad = {
+      callConditional: () =>
+        Promise.resolve({ notModified: false, data: { nope: true }, etag: null }),
+    } as never;
     await expect(refreshSnapshot(bad, cache, 1)).rejects.toThrow();
-    const off = { call: () => Promise.reject(new ApiError('FORBIDDEN', 403)) } as never;
+    const off = {
+      callConditional: () => Promise.reject(new ApiError('FORBIDDEN', 403)),
+    } as never;
     expect((await refreshSnapshot(off, cache, 1)).status).toBe('disabled');
     expect(await store.load()).toBeNull();
+  });
+});
+
+describe('revalidation de l’instantané (ETag)', () => {
+  const T0 = new Date('2026-11-20T09:00:00Z');
+  it('envoie If-None-Match et conserve le cache sur 304', async () => {
+    const store = new MemoryOfflineStore();
+    const cache = new OfflineCache({ store, now: () => T0 });
+    const seen: Array<string | null> = [];
+    const first = {
+      callConditional: (_n: string, etag: string | null) => {
+        seen.push(etag);
+        return Promise.resolve({ notModified: false, data: SNAPSHOT, etag: '"v1"' });
+      },
+    } as never;
+    await refreshSnapshot(first, cache, 1);
+    expect((await store.load())?.meta.etag).toBe('"v1"');
+    const second = {
+      callConditional: (_n: string, etag: string | null) => {
+        seen.push(etag);
+        return Promise.resolve({ notModified: true });
+      },
+    } as never;
+    const later = new OfflineCache({ store, now: () => new Date(T0.getTime() + 60_000) });
+    const res = await refreshSnapshot(second, later, 1);
+    expect(res.status).toBe('unchanged');
+    expect(seen).toEqual([null, '"v1"']);
+    const kept = await store.load();
+    expect(kept?.snapshot).toEqual(SNAPSHOT);
+    expect(kept?.meta.etag).toBe('"v1"');
+    expect(kept?.meta.fetchedAt).toBe(new Date(T0.getTime() + 60_000).toISOString());
   });
 });
 
