@@ -382,8 +382,13 @@ describe('restauration', () => {
     );
     const { DatabaseSync } = await import('node:sqlite');
     const raw = new DatabaseSync(a.t.testDb.path);
+    // Le trigger est recréé à l'identique : seul le contenu du journal diffère (schéma canonique).
+    const trigger = raw
+      .prepare("SELECT sql FROM sqlite_schema WHERE name = 'audit_no_update'")
+      .get() as { sql: string };
     raw.exec('DROP TRIGGER audit_no_update');
     raw.exec(`UPDATE audit_log SET data_json = '{"v":2}' WHERE action = 'SYSTEM_STARTED'`);
+    raw.exec(trigger.sql);
     raw.close();
     // `create` consigne `auditOk:false` : une telle sauvegarde reste restaurable (rupture connue).
     // On forge donc un manifest « sain » en écrivant directement le fichier.
@@ -404,6 +409,127 @@ describe('restauration', () => {
     const res = await apply(a.t, stagingId, a.recoveryCode!);
     expect(res.statusCode).toBe(422);
     expect(res.json().error.details).toEqual({ reason: 'AUDIT_CHAIN' });
+  });
+
+  /**
+   * RT-01 : sauvegarde forgée par un administrateur qui détient le code de récupération (il peut
+   * réécrire la base puis la rechiffrer avec les clés de l'installation). Le schéma doit être
+   * identique au schéma canonique des migrations connues.
+   */
+  async function forgeBackup(ctx: Ctx, sqls: string[], audit = { ok: true, checked: 1 }) {
+    const { DatabaseSync } = await import('node:sqlite');
+    const raw = new DatabaseSync(ctx.t.testDb.path);
+    for (const sql of sqls) raw.exec(sql);
+    raw.close();
+    const { writeBackupFile } = await import('../../src/modules/backup/writer.js');
+    const { loadBackupKeys } = await import('../../src/modules/backup/keys.js');
+    return writeBackupFile({
+      db: ctx.t.deps.db,
+      keystore: ctx.t.deps.keystore,
+      dataDir: ctx.t.testDb.dir,
+      keys: loadBackupKeys(ctx.t.deps.read, ctx.t.deps.keystore)!,
+      now: ctx.t.clock.now(),
+      reason: 'manual',
+      appVersion: '0.1.0',
+      cabinetName: 'X',
+      audit,
+    });
+  }
+
+  it.each([
+    [
+      'trigger piégé ajouté',
+      [
+        `CREATE TRIGGER evil AFTER INSERT ON movements BEGIN
+           UPDATE settings SET value_json = '"pirate"' WHERE key = 'cabinetName'; END`,
+      ],
+      'SCHEMA_MISMATCH',
+    ],
+    [
+      'trigger d’immuabilité neutralisé',
+      [
+        'DROP TRIGGER audit_no_update',
+        'CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit_log BEGIN SELECT 1; END',
+      ],
+      'SCHEMA_MISMATCH',
+    ],
+    ['trigger supprimé', ['DROP TRIGGER movements_no_delete'], 'SCHEMA_MISMATCH'],
+    ['vue ajoutée', ['CREATE VIEW v_users AS SELECT id FROM users'], 'SCHEMA_MISMATCH'],
+    ['table ajoutée', ['CREATE TABLE extra (x INTEGER)'], 'SCHEMA_MISMATCH'],
+    ['index ajouté', ['CREATE INDEX evil_idx ON products (name)'], 'SCHEMA_MISMATCH'],
+    [
+      'schema_migrations forgée',
+      ["INSERT INTO schema_migrations VALUES (0, 'x', '00', '2026-01-01')"],
+      'SCHEMA_MIGRATIONS',
+    ],
+  ])('RT-01 : refuse une base au schéma non canonique (%s)', async (_label, sqls, reason) => {
+    const a = await setup();
+    a.t.deps.withTx((tx) => insertProduct(tx, { name: 'Conservé', createdBy: a.adminId }));
+    const written = await forgeBackup(a, sqls);
+    const { stagingId } = (await upload(a.t, readFileSync(written.path))).json();
+    // Base courante remise d'aplomb (le forgeage a touché le fichier courant) : on vérifie qu'elle
+    // n'est pas remplacée.
+    const before = a.t.deps.read.get('SELECT count(*) AS n FROM products');
+    const res = await apply(a.t, stagingId, a.recoveryCode!);
+    expect(res.statusCode, res.body).toBe(422);
+    expect(res.json().error).toMatchObject({ code: 'BACKUP_INVALID', details: { reason } });
+    expect(a.t.deps.read.get('SELECT count(*) AS n FROM products')).toEqual(before);
+    const failure = a.t.deps.read.get<{ data_json: string }>(
+      "SELECT data_json FROM audit_log WHERE action = 'BACKUP_FAILED' ORDER BY id DESC LIMIT 1",
+    )!;
+    expect(JSON.parse(failure.data_json)).toMatchObject({ stage: 'restore', reason });
+  });
+
+  it('RT-01 : rupture d’audit déclarée → restauration signalée et auditée dans la nouvelle base', async () => {
+    const a = await setup();
+    a.t.deps.withTx((tx) =>
+      a.t.deps.audit.record(tx, null, { action: 'SYSTEM_STARTED', data: { v: 1 } }),
+    );
+    const { DatabaseSync } = await import('node:sqlite');
+    const probe = new DatabaseSync(a.t.testDb.path);
+    const trigger = probe
+      .prepare("SELECT sql FROM sqlite_schema WHERE name = 'audit_no_update'")
+      .get() as { sql: string };
+    probe.close();
+    const written = await forgeBackup(
+      a,
+      [
+        'DROP TRIGGER audit_no_update',
+        `UPDATE audit_log SET data_json = '{"v":2}' WHERE action = 'SYSTEM_STARTED'`,
+        trigger.sql,
+      ],
+      { ok: false, checked: 1 },
+    );
+    const bytes = readFileSync(written.path);
+    const { stagingId } = (await upload(a.t, bytes)).json();
+    const res = await apply(a.t, stagingId, a.recoveryCode!);
+    expect(res.statusCode, res.body).toBe(200);
+    const rows = a.t.deps.read.all<{ action: string; data_json: string }>(
+      'SELECT action, data_json FROM audit_log ORDER BY id DESC LIMIT 2',
+    );
+    expect(rows.map((r) => r.action)).toEqual(['BACKUP_RESTORED', 'AUDIT_VERIFIED']);
+    expect(JSON.parse(rows[1]!.data_json)).toMatchObject({ ok: false, context: 'restore' });
+    expect(JSON.parse(rows[0]!.data_json)).toMatchObject({ auditOk: false });
+  });
+
+  it('RT-01 : la restauration consigne empreinte de la sauvegarde, du schéma et auteur', async () => {
+    const a = await setup();
+    const bytes = await download(a.t, await createBackup(a.t));
+    const head = a.t.deps.audit.lastHmac(a.t.deps.read);
+    const { stagingId } = (await upload(a.t, bytes)).json();
+    expect((await apply(a.t, stagingId, a.recoveryCode!)).statusCode).toBe(200);
+    const row = a.t.deps.read.get<{ data_json: string; user_id: number | null }>(
+      "SELECT data_json, user_id FROM audit_log WHERE action = 'BACKUP_RESTORED'",
+    )!;
+    const data = JSON.parse(row.data_json);
+    const { createHash } = await import('node:crypto');
+    expect(data.backupSha256).toBe(createHash('sha256').update(bytes).digest('hex'));
+    expect(data.schemaFingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(data.dbSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(data.auditOk).toBe(true);
+    expect(data.previousAuditHead).toBe(head);
+    expect(data.restoredBy).toMatchObject({ userId: a.adminId, username: 'admin' });
+    expect(row.user_id).toBe(a.adminId);
   });
 
   it('téléversement : fichier non .gsbak refusé, taille bornée (413), transit inconnu 404', async () => {

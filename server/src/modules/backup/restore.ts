@@ -1,7 +1,8 @@
 /**
  * Restauration (§5.12) : téléversement en flux vers `data/tmp/rs-<aléatoire>` (taille bornée),
  * puis, avec le code de récupération : déchiffrement authentifié → contrôles (integrity_check,
- * foreign_key_check, application_id, version de schéma, empreinte, chaîne d'audit) → migration de
+ * foreign_key_check, application_id, version de schéma, schéma canonique (RT-01), empreinte, chaîne
+ * d'audit) → migration de
  * la COPIE → sauvegarde préalable de l'état courant → remplacement atomique → réouverture.
  * Rien ne touche la base courante tant que la copie n'a pas passé tous les contrôles.
  */
@@ -29,7 +30,21 @@ import { RecoveryCodeError, unwrapPrivateKey } from '../../crypto/recovery-code.
 import { randomToken } from '../../crypto/tokens.js';
 import { APPLICATION_ID, openDatabase, type DbConnection } from '../../db/connection.js';
 import { checkIntegrity } from '../../db/integrity.js';
-import { currentSchemaVersion, loadMigrations, migrate, MigrationError } from '../../db/migrate.js';
+import {
+  currentSchemaVersion,
+  loadMigrations,
+  migrate,
+  MigrationError,
+  type Migration,
+} from '../../db/migrate.js';
+import {
+  canonicalSchema,
+  diffSchema,
+  isSameSchema,
+  readSchema,
+  schemaFingerprint,
+  type SchemaDiff,
+} from '../../db/schema-fingerprint.js';
 import { AppError } from '../../errors.js';
 import { createAuditService } from '../audit/service.js';
 import { systemClock } from '../../types.js';
@@ -166,7 +181,45 @@ export interface VerifiedBackup {
   /** Base déchiffrée, contrôlée et migrée, prête à remplacer la base courante. */
   dbPath: string;
   auditChecked: number;
+  /** Chaîne d'audit intègre ; `false` seulement si la rupture était déclarée dans le manifest. */
+  auditOk: boolean;
+  auditFirstBrokenId: number | null;
+  /** Empreinte SHA-256 du schéma restauré (identique au schéma canonique de sa version). */
+  schemaFingerprint: string;
   stockMismatches: number;
+}
+
+/** Erreur de schéma : la base restaurée diffère du schéma produit par les migrations connues. */
+export class SchemaMismatchError extends Error {
+  readonly diff: SchemaDiff;
+  constructor(diff: SchemaDiff) {
+    super('Schéma de la base restaurée différent du schéma canonique');
+    this.name = 'SchemaMismatchError';
+    this.diff = diff;
+  }
+}
+
+/**
+ * RT-01 : `schema_migrations` doit contenir exactement les versions 1..v avec les sommes connues,
+ * et `sqlite_schema` doit être identique au schéma obtenu en appliquant ces migrations sur une
+ * base vierge (aucune table, vue, index ou trigger ajouté, retiré ou modifié). Renvoie l'empreinte.
+ */
+export function assertCanonicalSchema(
+  conn: DbConnection,
+  known: readonly Migration[],
+  version: number,
+): string {
+  const applied = conn
+    .prepare('SELECT version, sha256 FROM schema_migrations ORDER BY version')
+    .all() as unknown as { version: number; sha256: string }[];
+  const contiguous =
+    applied.length === version &&
+    applied.every((row, i) => row.version === i + 1 && row.sha256 === known[i]?.sha256);
+  if (!contiguous) throw invalid('SCHEMA_MIGRATIONS');
+  const actual = readSchema(conn);
+  const diff = diffSchema(canonicalSchema(known, version), actual);
+  if (!isSameSchema(diff)) throw invalid('SCHEMA_MISMATCH', new SchemaMismatchError(diff));
+  return schemaFingerprint(actual);
 }
 
 /** Déchiffre et vérifie une sauvegarde mise en transit. Ne modifie pas la base courante. */
@@ -226,6 +279,9 @@ function verifyExtracted(dir: string, header: BackupHeader): VerifiedBackup {
     throw invalid('NOT_A_DATABASE', err);
   }
   let auditChecked = 0;
+  let auditOk = true;
+  let auditFirstBrokenId: number | null = null;
+  let fingerprint = '';
   let stockMismatches = 0;
   try {
     const appId = Number(
@@ -241,6 +297,7 @@ function verifyExtracted(dir: string, header: BackupHeader): VerifiedBackup {
     const version = currentSchemaVersion(conn);
     if (version < 1) throw invalid('EMPTY_DATABASE');
     if (version > known.length) throw invalid('SCHEMA_NEWER');
+    fingerprint = assertCanonicalSchema(conn, known, version);
     // Chaîne d'audit recalculée avec la clé maîtresse DE LA SAUVEGARDE.
     const verification = createAuditService({
       keystore: new Keystore(masterKey),
@@ -249,6 +306,8 @@ function verifyExtracted(dir: string, header: BackupHeader): VerifiedBackup {
     // Une rupture déjà constatée au moment de la sauvegarde (manifest) n'empêche pas de restaurer.
     if (!verification.ok && manifest.audit?.ok !== false) throw invalid('AUDIT_CHAIN');
     auditChecked = verification.checked;
+    auditOk = verification.ok;
+    auditFirstBrokenId = verification.ok ? null : (verification.firstBrokenId ?? null);
   } finally {
     conn.close();
   }
@@ -266,7 +325,17 @@ function verifyExtracted(dir: string, header: BackupHeader): VerifiedBackup {
   } catch (err) {
     throw invalid(err instanceof MigrationError ? 'MIGRATION' : 'DATABASE', err);
   }
-  return { header, manifest, masterKey, dbPath, auditChecked, stockMismatches };
+  return {
+    header,
+    manifest,
+    masterKey,
+    dbPath,
+    auditChecked,
+    auditOk,
+    auditFirstBrokenId,
+    schemaFingerprint: fingerprint,
+    stockMismatches,
+  };
 }
 
 /**

@@ -34,7 +34,7 @@ import {
   STAGING_UPLOAD_FILE,
   swapDatabase,
 } from './restore.js';
-import { writeBackupFile } from './writer.js';
+import { sha256File, writeBackupFile } from './writer.js';
 
 const scryptAsync = promisify(scrypt) as (
   password: string,
@@ -378,6 +378,15 @@ export function createBackupService(deps: AppDeps, options: BackupServiceOptions
         throw err;
       }
 
+      // Traçabilité (RT-01) : auteur et tête de chaîne d'audit lus AVANT le remplacement, empreinte
+      // du fichier téléversé ; consignés dans la NOUVELLE base.
+      const restorer = deps.read.get<{ username: string; display_name: string }>(
+        'SELECT username, display_name FROM users WHERE id = ?',
+        [actor.userId],
+      );
+      const previousAuditHead = deps.audit.lastHmac(deps.read);
+      const backupSha256 = sha256File(file);
+
       // Sauvegarde préalable de l'état courant (si des clés existent : sinon base vierge).
       let preRestoreBackup: string | null = null;
       if (loadBackupKeys(deps.read, deps.keystore)) {
@@ -392,6 +401,19 @@ export function createBackupService(deps: AppDeps, options: BackupServiceOptions
         tx.run('DELETE FROM sessions');
         // L'auteur n'existe pas forcément dans la base restaurée (clé étrangère).
         const known = tx.get<{ id: number }>('SELECT id FROM users WHERE id = ?', [actor.userId]);
+        if (!verified.auditOk) {
+          // Rupture déclarée dans le manifest : restauration acceptée mais signalée explicitement.
+          deps.audit.record(tx, known ? actor : null, {
+            action: 'AUDIT_VERIFIED',
+            ip,
+            data: {
+              ok: false,
+              context: 'restore',
+              checked: verified.auditChecked,
+              firstBrokenId: verified.auditFirstBrokenId,
+            },
+          });
+        }
         deps.audit.record(tx, known ? actor : null, {
           action: 'BACKUP_RESTORED',
           entityType: 'backup',
@@ -401,6 +423,16 @@ export function createBackupService(deps: AppDeps, options: BackupServiceOptions
             backupAppVersion: verified.header.appVersion,
             schemaVersion: verified.manifest.schemaVersion,
             auditChecked: verified.auditChecked,
+            auditOk: verified.auditOk,
+            backupSha256,
+            dbSha256: verified.manifest.db.sha256,
+            schemaFingerprint: verified.schemaFingerprint,
+            previousAuditHead,
+            restoredBy: {
+              userId: actor.userId,
+              username: restorer?.username ?? null,
+              displayName: restorer?.display_name ?? null,
+            },
             stockMismatches: verified.stockMismatches,
             preRestoreBackup,
             masterKeyReplaced,
