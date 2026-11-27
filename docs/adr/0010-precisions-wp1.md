@@ -25,7 +25,7 @@
 5. **Verrouillage** : un compte verrouillé reste refusé même avec le bon mot de passe ; le compteur
    `failed_logins` n'est remis à zéro qu'au succès, au déverrouillage admin, à la réinitialisation
    ou par `reset-admin` (paliers 15/30/60 min… 24 h tous les 5 échecs). Aucune migration requise.
-6. **Comptes** : anonymisation → `username = 'ancien-<id>'`, `display_name = 'Ancien utilisateur
+6. **Comptes** : anonymisation → `username = '#ancien-<id>'` (préfixe `#` non saisissable, sans collision possible — RT-05), `display_name = 'Ancien utilisateur
    #<id>'`, hachage inutilisable, sessions révoquées ; un compte anonymisé est figé (409
    `IMMUTABLE`). Auto-anonymisation → 409 `CONFLICT`. Identifiant déjà pris → 409 `CONFLICT`.
 7. **Installation** : jeton exigé hors boucle locale ET sur le canal distant ; sans magasin de
