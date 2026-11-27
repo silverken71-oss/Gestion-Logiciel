@@ -7,7 +7,7 @@
  *   const res = await t.app.inject({ method: 'GET', url: '/api/v1/health' });
  *   await t.close();
  *
- * Le SMTP factice en mémoire sera ajouté par WP4 (même helper).
+ * `t.smtp` : SMTP factice en mémoire (messages reçus, panne simulée) — aucun paquet réseau.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Role } from '@gestion-stock/shared';
@@ -16,6 +16,7 @@ import { Keystore } from '../../src/crypto/keystore.js';
 import type { SecurityHooks, SessionInfo } from '../../src/http/register-route.js';
 import { createFakeClock, type FakeClock } from './clock.js';
 import { createTestDb, type TestDb } from './test-db.js';
+import { createFakeSmtp, type FakeSmtp } from './smtp.js';
 
 export interface TestSession {
   userId: number;
@@ -29,6 +30,7 @@ export interface TestApp {
   deps: AppDeps;
   clock: FakeClock;
   testDb: TestDb;
+  smtp: FakeSmtp;
   /** Simule une session pour les requêtes suivantes (`null` = anonyme). */
   asUser(session: TestSession | null): void;
   close(): Promise<void>;
@@ -45,6 +47,7 @@ export interface TestAppOptions extends Partial<
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
   const testDb = createTestDb();
   const clock = options.clock ?? createFakeClock();
+  const smtp = createFakeSmtp();
   let current: TestSession | null = null;
 
   const fakeSecurity: SecurityHooks = {
@@ -58,6 +61,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
 
   const app = await buildApp({
     logger: false,
+    mailSender: smtp.sender,
     ...options,
     db: testDb.db,
     keystore: Keystore.random(),
@@ -70,6 +74,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     deps: app.deps,
     clock,
     testDb,
+    smtp,
     asUser(session) {
       current = session;
     },
