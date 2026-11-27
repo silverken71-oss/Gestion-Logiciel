@@ -242,3 +242,17 @@ garantir que l'anonymisation aboutit toujours.
 - Le front n'étant pas livré, les vecteurs côté client (XSS DOM, service worker, IndexedDB) n'ont
   pas été testés dynamiquement ; la CSP et l'absence de script en ligne ont été vérifiées côté
   serveur.
+
+---
+
+## Corrections
+
+Chaque correctif est accompagné d'un test de régression qui échoue sur le code antérieur et passe
+après correction. RT-02 (TLS) est traité dans un lot séparé (WP10).
+
+| ID | Commit | Correctif | Test(s) de régression |
+|----|--------|-----------|-----------------------|
+| RT-01 | `5b66947` | Restauration refusée si `schema_migrations` ≠ versions `1..v` aux sommes connues (`SCHEMA_MIGRATIONS`) ou si `sqlite_schema` normalisé diffère du schéma canonique obtenu en appliquant les migrations sur une base vierge en mémoire (`SCHEMA_MISMATCH` : table, vue, index ou trigger ajouté, retiré ou modifié). Rupture d'audit déclarée → `AUDIT_VERIFIED {ok:false, context:'restore'}` dans la nouvelle base. `BACKUP_RESTORED` consigne l'empreinte du `.gsbak`, de la base et du schéma, l'auteur et la tête de chaîne remplacée. Clé maîtresse transportée : évaluée dans l'[ADR 0071](../adr/0071-restauration-schema-cle-maitresse.md) (risque résiduel accepté, documenté). | `server/test/backup/backup.test.ts` : « RT-01 : refuse une base au schéma non canonique (…) » (7 cas), « RT-01 : rupture d'audit déclarée… », « RT-01 : la restauration consigne empreinte… » ; `server/test/db/schema-fingerprint.test.ts` |
+| RT-03 | `301d607` | Exception documentée (§5.4) plutôt que bascule en POST : marqueur de contrat `tracedRead: true` (export, téléchargement de sauvegarde, vérification d'audit, contrôle d'intégrité), refusé hors GET au démarrage ; toute autre route GET qui écrit en base fait échouer la CI. Front inchangé. | `server/test/security/get-routes-state.test.ts` |
+| RT-04 | `28dea54` | `externalDir` : chemin absolu normalisé, existant, dossier, sans lien symbolique (`realpath` identique), hors dossiers système POSIX/Windows, ni dans ni au-dessus du répertoire de données, inscriptible ; revérifié à chaque copie/liste/téléchargement ; noms `gs-*.gsbak` uniquement ; refus audités (`BACKUP_FAILED`, `stage: settings` / `external`). | `server/test/backup/backup.test.ts` : describe « RT-04 : dossier de copie externe restreint et audité » |
+| RT-05 | `982cde0` | Identifiant d'anonymisation `#ancien-<id>` : `#` interdit dans les identifiants saisis, aucune préemption possible ; unicité garantie par l'`id`. | `server/test/auth/users.test.ts` : « RT-05 : anonymisation sans collision possible… » |
