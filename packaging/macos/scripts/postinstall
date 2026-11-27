@@ -1,0 +1,73 @@
+#!/bin/bash
+# Script postinstall du paquet macOS (exécuté en root par l'installateur).
+# Crée l'utilisateur système _gestionstock, protège le dossier de données (0700), ajoute le
+# raccourci « Ouvrir le stock », démarre le LaunchDaemon et affiche le jeton d'installation.
+set -u
+
+SERVICE_USER="_gestionstock"
+DATA_DIR="/Library/Application Support/GestionStock"
+APP_DIR="/usr/local/gestion-stock"
+LOG="/var/log/gestion-stock.log"
+LABEL="fr.gestion-stock"
+PLIST="/Library/LaunchDaemons/${LABEL}.plist"
+
+# --- Utilisateur et groupe système (identifiant libre dans la plage 200-400, comme les _daemons) ---
+if ! dscl . -read "/Users/${SERVICE_USER}" >/dev/null 2>&1; then
+  uid=200
+  while dscl . -list /Users UniqueID | awk '{print $2}' | grep -qx "${uid}"; do uid=$((uid + 1)); done
+  dscl . -create "/Groups/${SERVICE_USER}"
+  dscl . -create "/Groups/${SERVICE_USER}" PrimaryGroupID "${uid}"
+  dscl . -create "/Users/${SERVICE_USER}"
+  dscl . -create "/Users/${SERVICE_USER}" UniqueID "${uid}"
+  dscl . -create "/Users/${SERVICE_USER}" PrimaryGroupID "${uid}"
+  dscl . -create "/Users/${SERVICE_USER}" UserShell /usr/bin/false
+  dscl . -create "/Users/${SERVICE_USER}" RealName "Gestion des stocks"
+  dscl . -create "/Users/${SERVICE_USER}" NFSHomeDirectory /var/empty
+  dscl . -create "/Users/${SERVICE_USER}" IsHidden 1
+fi
+
+# --- Dossiers, droits ---
+mkdir -p "${DATA_DIR}"
+chown -R "${SERVICE_USER}:${SERVICE_USER}" "${DATA_DIR}"
+chmod 700 "${DATA_DIR}"
+touch "${LOG}"
+chown "${SERVICE_USER}:wheel" "${LOG}"
+chmod 640 "${LOG}"
+chown -R root:wheel "${APP_DIR}"
+chmod 755 "${APP_DIR}" "${APP_DIR}/gestion-stock"
+chown root:wheel "${PLIST}"
+chmod 644 "${PLIST}"
+
+# --- Raccourci Web dans Applications (localhost : HTTP accepté sans certificat) ---
+cat > "/Applications/Ouvrir le stock.webloc" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>URL</key><string>http://localhost:8080</string></dict></plist>
+EOF
+chmod 644 "/Applications/Ouvrir le stock.webloc"
+
+# --- (Re)démarrage du service ---
+launchctl bootout "system/${LABEL}" >/dev/null 2>&1
+launchctl bootstrap system "${PLIST}" || launchctl load -w "${PLIST}"
+
+# --- Jeton d'installation : créé au premier démarrage, lu avec les droits du service ---
+token=""
+for _ in $(seq 1 20); do
+  sleep 1
+  token=$(sudo -u "${SERVICE_USER}" "${APP_DIR}/gestion-stock" print-setup-token --data-dir "${DATA_DIR}" 2>/dev/null | head -n 1)
+  [ -n "${token}" ] && break
+done
+
+if [ -n "${token}" ]; then
+  echo "Jeton d'installation : ${token}" >> "${LOG}"
+  # Affichage dans la session de l'utilisateur connecté, s'il y en a une.
+  console_user=$(stat -f%Su /dev/console 2>/dev/null)
+  if [ -n "${console_user}" ] && [ "${console_user}" != "root" ]; then
+    console_uid=$(id -u "${console_user}")
+    launchctl asuser "${console_uid}" osascript -e \
+      "display dialog \"Installation terminée.\n\nPour créer le premier compte, ouvrez « Ouvrir le stock » (dossier Applications) et saisissez ce code :\n\n${token}\n\nNotez-le : il ne sert qu'une fois.\" with title \"Gestion des stocks\" buttons {\"OK\"} default button \"OK\"" \
+      >/dev/null 2>&1 || true
+  fi
+fi
+
+exit 0

@@ -10,6 +10,7 @@
  * réseau, et HTTP (8080) qui ne sert que la boucle locale, la page de la CA et une redirection
  * vers HTTPS. Par défaut seule la boucle locale écoute ; `--lan` ouvre toutes les interfaces
  * (les gardes d'IP et d'hôte restent actives, seuls les réseaux privés sont servis).
+ * `--extra-name <nom|ip>` (répétable) / `GS_EXTRA_NAMES` : noms ajoutés au certificat (Docker).
  * `--port 0` sans `--https-port` : ports éphémères pour les deux (tests).
  */
 import { defaultDataDir } from './cli.js';
@@ -31,6 +32,8 @@ export interface ServerConfig {
   /** Certificat et clé fournis par l'administrateur (sinon CA locale). */
   tlsCert: string | null;
   tlsKey: string | null;
+  /** Noms ou IP supplémentaires du certificat et de la garde d'hôte (conteneur). */
+  extraNames: string[];
   /** Écoute sur toutes les interfaces (`--lan`, ou `--host` non loopback). */
   lan: boolean;
   /** `--allow-public` : sert aussi les IP publiques (bandeau et audit). */
@@ -64,6 +67,10 @@ export function parseConfig(
   let httpsPort: string | undefined;
   let tlsCert: string | undefined;
   let tlsKey: string | undefined;
+  const extraNames: string[] = (env.GS_EXTRA_NAMES ?? '')
+    .split(',')
+    .map((n) => n.trim())
+    .filter((n) => n.length > 0);
   let lan = env.GS_LISTEN === 'lan';
   let allowPublic = false;
 
@@ -93,6 +100,9 @@ export function parseConfig(
         break;
       case '--tls-key':
         tlsKey = inline ?? value(++i, name);
+        break;
+      case '--extra-name':
+        extraNames.push(inline ?? value(++i, name));
         break;
       case '--host':
         host = inline ?? value(++i, name);
@@ -129,6 +139,7 @@ export function parseConfig(
         : parsePort(httpsRaw, 'Port HTTPS'),
     tlsCert: tlsCert ?? null,
     tlsKey: tlsKey ?? null,
+    extraNames,
     lan: resolvedHost !== LOOPBACK_HOST && resolvedHost !== 'localhost' && resolvedHost !== '::1',
     allowPublic,
   };
