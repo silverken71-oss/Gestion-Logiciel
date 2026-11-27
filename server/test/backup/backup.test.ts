@@ -23,6 +23,7 @@ import { preMigrationBackupHook } from '../../src/modules/backup/migration-hook.
 import { isForbiddenSystemDir } from '../../src/modules/backup/files.js';
 import { backupServiceFor } from '../../src/modules/backup/service.js';
 import { insertProduct, insertUser } from '../helpers/fixtures.js';
+import { appVersion } from '../../src/modules/system/version.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 import { createTestDb } from '../helpers/test-db.js';
 
@@ -436,7 +437,7 @@ describe('restauration', () => {
     const staged = await upload(b.t, bytes);
     expect(staged.statusCode).toBe(200);
     const body = staged.json();
-    expect(body).toMatchObject({ createdAt: '2026-11-27T08:00:00.000Z', appVersion: '0.1.0' });
+    expect(body).toMatchObject({ createdAt: '2026-11-27T08:00:00.000Z', appVersion: appVersion() });
     expect(body.cabinetName).toBe('Mon cabinet');
 
     const res = await apply(b.t, body.stagingId, a.recoveryCode!.toLowerCase());

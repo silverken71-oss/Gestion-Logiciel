@@ -8,6 +8,7 @@ import {
   insertProduct,
   insertUser,
 } from '../helpers/fixtures.js';
+import { appVersion } from '../../src/modules/system/version.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 
 const API = '/api/v1';
@@ -37,7 +38,7 @@ describe('GET /system/info', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body).toMatchObject({
-      version: '0.1.0',
+      version: appVersion(),
       lanUrls: ['https://192.168.1.20:8443'],
       caFingerprintSha256: 'AB:CD',
       lastBackupAt: null,
