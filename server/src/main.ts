@@ -391,7 +391,9 @@ export async function main(argv: readonly string[], env: NodeJS.ProcessEnv): Pro
   });
 }
 
-/* c8 ignore next 4 */
+/* c8 ignore next 5 */
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = await main(process.argv.slice(2), process.env);
+  void main(process.argv.slice(2), process.env).then((code) => {
+    process.exitCode = code;
+  });
 }

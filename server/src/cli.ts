@@ -167,6 +167,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
 
 /* c8 ignore next 4 */
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const code = await runCli(process.argv.slice(2), process);
-  process.exitCode = code;
+  void runCli(process.argv.slice(2), process).then((code) => {
+    process.exitCode = code;
+  });
 }
