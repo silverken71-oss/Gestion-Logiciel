@@ -14,6 +14,7 @@ import { Pagination } from '../../design/components/Pagination.js';
 import { Select } from '../../design/components/Select.js';
 import { StatusBadge } from '../../design/components/StatusBadge.js';
 import { formatDateTime } from '../../i18n/format.js';
+import { useWriteGuard } from '../../offline/OfflineProvider.js';
 import common from '../common/common.module.css';
 import { locationOptions, useLocations } from '../common/lookups.js';
 import { ErrorNote, LoadError } from '../common/QueryView.js';
@@ -30,6 +31,7 @@ export function InventoriesPage(): ReactElement {
   usePageTitle('Inventaires');
   const api = useApi();
   const navigate = useNavigate();
+  const guard = useWriteGuard();
   const url = useUrlParams();
   const status = INVENTORY_STATUSES.find((s) => s === url.get('statut'));
   const list = useApiQuery('listInventories', { query: { status, page: url.page, pageSize: 25 } });
@@ -46,7 +48,12 @@ export function InventoriesPage(): ReactElement {
         title="Inventaires"
         intro="Comptez le stock réel d’un emplacement et corrigez les écarts."
         actions={
-          <Button icon="plus" onClick={() => setOpen(true)}>
+          <Button
+            icon="plus"
+            disabled={guard.disabled}
+            title={guard.reason}
+            onClick={() => setOpen(true)}
+          >
             Nouvel inventaire
           </Button>
         }

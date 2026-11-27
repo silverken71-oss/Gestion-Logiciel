@@ -81,7 +81,10 @@ describe('ApiClient — requêtes', () => {
     const { fn, calls } = fakeFetch(json(200, {}));
     const client = new ApiClient({ fetch: fn });
     client.setCsrfToken('t');
-    await client.call('importProducts', { query: { mode: 'dry-run' }, body: 'nom;gtin\nGants;123' });
+    await client.call('importProducts', {
+      query: { mode: 'dry-run' },
+      body: 'nom;gtin\nGants;123',
+    });
     expect(header(calls[0]!, 'Content-Type')).toBe('text/csv; charset=utf-8');
     expect(calls[0]!.init.body).toBe('nom;gtin\nGants;123');
   });

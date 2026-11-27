@@ -16,6 +16,8 @@ import { alertTypeStatus, severityStatus } from '../../design/components/status.
 import { useToast } from '../../design/components/Toast.js';
 import { formatDate, formatDateTime } from '../../i18n/format.js';
 import { useCurrentUser } from '../../session/session-context.js';
+import { useOffline, useWriteGuard } from '../../offline/OfflineProvider.js';
+import { OfflineAlerts } from '../common/offline-views.js';
 import common from '../common/common.module.css';
 import { ErrorNote, LoadError } from '../common/QueryView.js';
 import { useUrlParams } from '../common/url-state.js';
@@ -39,15 +41,28 @@ export function AlertsPage(): ReactElement {
   usePageTitle('Alertes');
   const api = useApi();
   const toast = useToast();
+  const guard = useWriteGuard();
+  const off = useOffline();
   const isAdmin = useCurrentUser().user.role === 'admin';
   const url = useUrlParams();
   const status = url.get('statut') === 'RESOLUE' ? 'RESOLUE' : 'ACTIVE';
   const type = ALERT_TYPES.find((t) => t === url.get('type'));
   const severity = ALERT_SEVERITIES.find((s) => s === url.get('gravite'));
-  const list = useApiQuery('listAlerts', {
-    query: { status, type, severity, page: url.page, pageSize: 25 },
-  });
+  const list = useApiQuery(
+    'listAlerts',
+    { query: { status, type, severity, page: url.page, pageSize: 25 } },
+    { enabled: off.mode !== 'offline' },
+  );
   const recompute = useMutation(() => api.call('recomputeAlerts'));
+
+  if (off.mode === 'offline') {
+    return (
+      <>
+        <PageHeader title="Alertes" intro="Consultation hors ligne : lecture seule." />
+        <OfflineAlerts alerts={off.alerts} lookup={off.lookup} />
+      </>
+    );
+  }
 
   return (
     <>
@@ -60,6 +75,8 @@ export function AlertsPage(): ReactElement {
               variant="secondary"
               icon="history"
               isLoading={recompute.isPending}
+              disabled={guard.disabled}
+              title={guard.reason}
               onClick={() =>
                 void recompute.run().then((r) => {
                   if (r) {

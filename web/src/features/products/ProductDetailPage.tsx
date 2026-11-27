@@ -18,6 +18,8 @@ import { productStateStatus } from '../../design/components/status.js';
 import { useToast } from '../../design/components/Toast.js';
 import { formatDate, formatDateTime, formatNumber } from '../../i18n/format.js';
 import { useCurrentUser } from '../../session/session-context.js';
+import { useOffline } from '../../offline/OfflineProvider.js';
+import { OfflineProductSheet } from '../common/offline-views.js';
 import common from '../common/common.module.css';
 import { LOCATION_TYPE_LABELS } from '../common/lookups.js';
 import { ErrorNote, QueryView } from '../common/QueryView.js';
@@ -60,9 +62,14 @@ export function ProductDetailPage(): ReactElement {
   const productId = Number(id);
   const api = useApi();
   const toast = useToast();
+  const off = useOffline();
   const me = useCurrentUser();
   const isAdmin = me.user.role === 'admin';
-  const query = useApiQuery('getProduct', { params: { id: productId } });
+  const query = useApiQuery(
+    'getProduct',
+    { params: { id: productId } },
+    { enabled: off.mode !== 'offline' },
+  );
   usePageTitle(query.data?.name ?? 'Produit');
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [barcodeOpen, setBarcodeOpen] = useState(false);
@@ -80,6 +87,10 @@ export function ProductDetailPage(): ReactElement {
     await api.call('removeBarcode', { params: { id: productId, barcodeId } });
     return true;
   });
+
+  if (off.mode === 'offline' && off.lookup) {
+    return <OfflineProductSheet lookup={off.lookup} productId={productId} />;
+  }
 
   if (!Number.isInteger(productId) || productId < 1) {
     return (
@@ -242,6 +253,7 @@ export function ProductDetailPage(): ReactElement {
             onConfirm={async () => {
               if (await archive.run(p.isArchived)) {
                 setArchiveOpen(false);
+                void off.refresh().catch(() => undefined);
                 toast.show({ title: p.isArchived ? 'Produit désarchivé' : 'Produit archivé' });
                 query.reload();
               }
@@ -280,6 +292,7 @@ export function ProductDetailPage(): ReactElement {
                         setBarcodeOpen(false);
                         setBarcode('');
                         toast.show({ title: 'Code-barres ajouté' });
+                        void off.refresh().catch(() => undefined);
                         query.reload();
                       }
                     })
