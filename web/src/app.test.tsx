@@ -285,13 +285,13 @@ describe('mise en page', () => {
     expect(await axeViolations(container)).toEqual([]);
   });
 
-  it('page « en préparation » pour les écrans des lots suivants, 404 sinon', async () => {
+  it('écran des lots branché (chargement puis erreur serveur lisible)', async () => {
     const { client } = loggedIn();
     renderApp(client, '/lots');
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Lots et péremptions' }),
     ).toBeTruthy();
-    expect(screen.getByText('Écran en préparation')).toBeTruthy();
+    expect(await screen.findByText('Chargement impossible')).toBeTruthy();
   });
 
   it('catalogue de composants sans violation axe, en clair et en sombre', async () => {
