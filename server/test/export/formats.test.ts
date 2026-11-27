@@ -73,6 +73,19 @@ function assertWellFormedXml(xml: string): void {
   expect(stack).toEqual([]);
 }
 
+/**
+ * Vrai si `pdftotext` s'exécute réellement (et pas seulement s'il est trouvé par `which` : sous
+ * Git Bash, `which` rend un chemin MSYS comme `/ucrt64/bin/pdftotext` inutilisable par Node).
+ */
+function hasPdftotext(): boolean {
+  try {
+    execFileSync('pdftotext', ['-v'], { stdio: 'ignore', timeout: 10_000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 describe('sanitize', () => {
   it.each(INJECTIONS)('neutralise la formule %j', (value) => {
     const out = sanitizeCell(value);
@@ -238,12 +251,8 @@ describe('PDF', () => {
   });
 
   it('en-tête, pied de page et mention stupéfiants lisibles (si pdftotext est installé)', async (ctx) => {
-    let bin = '';
-    try {
-      bin = execFileSync('which', ['pdftotext'], { encoding: 'utf8' }).trim();
-    } catch {
-      ctx.skip();
-    }
+    if (!hasPdftotext()) ctx.skip();
+    const bin = 'pdftotext';
     const dir = mkdtempSync(join(tmpdir(), 'gs-pdf-'));
     try {
       writeFileSync(join(dir, 'r.pdf'), await toPdf(sampleDoc()));
@@ -260,12 +269,8 @@ describe('PDF', () => {
   });
 
   it('sans stupéfiant : pas de mention', async (ctx) => {
-    let bin = '';
-    try {
-      bin = execFileSync('which', ['pdftotext'], { encoding: 'utf8' }).trim();
-    } catch {
-      ctx.skip();
-    }
+    if (!hasPdftotext()) ctx.skip();
+    const bin = 'pdftotext';
     const dir = mkdtempSync(join(tmpdir(), 'gs-pdf-'));
     try {
       writeFileSync(join(dir, 'r.pdf'), await toPdf(sampleDoc({ narcotic: false, rows: [] })));

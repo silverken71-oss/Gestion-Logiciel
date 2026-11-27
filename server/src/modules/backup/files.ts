@@ -18,8 +18,10 @@ import {
   unlinkSync,
 } from 'node:fs';
 import {
+  dirname,
   isAbsolute,
   join,
+  parse as parsePath,
   posix as posixPath,
   relative,
   resolve,
@@ -172,6 +174,12 @@ const POSIX_FORBIDDEN_TREES = [
   '/private/etc',
   '/private/var/db',
   '/private/var/root',
+  '/private/var/cache',
+  '/private/var/lib',
+  '/private/var/log',
+  '/private/var/run',
+  '/private/var/spool',
+  '/private/var/audit',
   '/cores',
 ];
 /** Dossiers interdits en tant que tels (leurs sous-dossiers restent possibles). */
@@ -220,23 +228,73 @@ export function isForbiddenSystemDir(
       })
     );
   }
-  const p = posixPath.resolve(dir);
+  const fold = (x: string): string => (platform === 'darwin' ? x.toLowerCase() : x);
+  const p = fold(posixPath.resolve(dir));
   return (
-    POSIX_FORBIDDEN_EXACT.includes(p) ||
-    POSIX_FORBIDDEN_TREES.some((t) => p === t || p.startsWith(`${t}/`))
+    POSIX_FORBIDDEN_EXACT.some((e) => fold(e) === p) ||
+    POSIX_FORBIDDEN_TREES.some((t) => p === fold(t) || p.startsWith(`${fold(t)}/`))
   );
 }
 
+const CASE_INSENSITIVE_FS = process.platform === 'win32' || process.platform === 'darwin';
+
 function samePath(a: string, b: string): boolean {
-  return process.platform === 'win32' || process.platform === 'darwin'
-    ? a.toLowerCase() === b.toLowerCase()
-    : a === b;
+  return CASE_INSENSITIVE_FS ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
+function isInsideAny(children: string[], parents: string[]): boolean {
+  const fold = (x: string): string => (CASE_INSENSITIVE_FS ? x.toLowerCase() : x);
+  return children.some((c) => parents.some((p) => isInside(fold(c), fold(p))));
+}
+
+/**
+ * Lien posé par le système à la racine (macOS : `/tmp` → `/private/tmp`, `/var` → `/private/var`,
+ * `/etc` → `/private/etc`) : directement sous `/`, appartenant à root, dans une racine non
+ * modifiable par d'autres. Tout autre lien est refusé, y compris sous Windows (liens et jonctions ;
+ * les noms courts 8.3 ne sont pas des liens).
+ */
+function isTrustedSystemLink(link: string): boolean {
+  if (process.platform === 'win32' || dirname(link) !== '/') return false;
+  try {
+    const st = lstatSync(link);
+    const root = lstatSync('/');
+    return st.uid === 0 && root.uid === 0 && (root.mode & 0o022) === 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Premier composant de `abs` (absolu, normalisé) qui est un lien non système, ou `null`. */
+function untrustedLinkComponent(abs: string): string | null {
+  const root = parsePath(abs).root;
+  let cur = root;
+  for (const part of abs
+    .slice(root.length)
+    .split(/[\\/]+/)
+    .filter(Boolean)) {
+    cur = join(cur, part);
+    let isLink = false;
+    try {
+      isLink = lstatSync(cur).isSymbolicLink();
+    } catch {
+      return cur;
+    }
+    if (isLink && !isTrustedSystemLink(cur)) return cur;
+  }
+  return null;
+}
+
+function systemDirError(): ExternalDirError {
+  return new ExternalDirError('SYSTEM_DIR', 'Dossier système refusé : choisissez un dossier dédié');
 }
 
 /**
  * Contrôles structurels (RT-04), sans écriture : chemin absolu normalisé, existant, dossier, aucun
- * lien symbolique (ni le dossier ni un parent : `realpath` doit rendre le chemin tel quel), hors
- * dossiers système, ni dans le répertoire de données ni parent de celui-ci. Renvoie le chemin réel.
+ * lien symbolique ni jonction posés par un utilisateur (ni le dossier ni un parent ; seuls les
+ * liens système appartenant à root sont tolérés, ex. `/tmp` → `/private/tmp` sous macOS), hors
+ * dossiers système, ni dans le répertoire de données ni parent de celui-ci. Les vérifications
+ * portent à la fois sur le chemin saisi et sur le chemin réel. Renvoie le chemin réel (normalisé,
+ * noms longs sous Windows), qui est celui enregistré et affiché.
  */
 export function checkExternalDir(input: string, dataDir: string): string {
   if (input.includes('\0') || !isAbsolute(input)) {
@@ -247,38 +305,35 @@ export function checkExternalDir(input: string, dataDir: string): string {
   if (!samePath(resolved, trimmed) && !samePath(resolved, input)) {
     throw new ExternalDirError('NOT_NORMALIZED', 'Indiquez un chemin sans « . » ni « .. »');
   }
+  if (isForbiddenSystemDir(resolved)) throw systemDirError();
   let real: string;
   try {
     real = realpathSync.native(resolved);
   } catch {
     throw new ExternalDirError('NOT_FOUND', 'Dossier introuvable');
   }
-  if (!samePath(real, resolved)) {
-    throw new ExternalDirError(
-      'SYMLINK',
-      'Lien symbolique ou raccourci refusé : indiquez le chemin réel du dossier',
-    );
-  }
+  if (isForbiddenSystemDir(real)) throw systemDirError();
   const st = lstatSync(real);
   if (st.isSymbolicLink() || !st.isDirectory()) {
     throw new ExternalDirError('NOT_A_DIRECTORY', 'Ce chemin n’est pas un dossier');
   }
-  if (isForbiddenSystemDir(real)) {
-    throw new ExternalDirError(
-      'SYSTEM_DIR',
-      'Dossier système refusé : choisissez un dossier dédié',
-    );
-  }
-  let dataReal = dataDir;
+  const dataPaths = [resolve(dataDir)];
   try {
-    dataReal = realpathSync.native(dataDir);
+    dataPaths.push(realpathSync.native(dataDir));
   } catch {
     /* répertoire de données pas encore créé */
   }
-  if (isInside(real, dataReal) || isInside(dataReal, real)) {
+  const candidates = [resolved, real];
+  if (isInsideAny(candidates, dataPaths) || isInsideAny(dataPaths, candidates)) {
     throw new ExternalDirError(
       'DATA_DIR',
       'Choisissez un dossier hors du répertoire de l’application',
+    );
+  }
+  if (untrustedLinkComponent(resolved) !== null || untrustedLinkComponent(real) !== null) {
+    throw new ExternalDirError(
+      'SYMLINK',
+      'Lien symbolique ou raccourci refusé : indiquez le chemin réel du dossier',
     );
   }
   return real;
