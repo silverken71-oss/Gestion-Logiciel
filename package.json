@@ -21,6 +21,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "build": "npm run build --workspaces --if-present",
+    "e2e:offline": "npm run build && npm run e2e:offline -w e2e",
     "audit:prod": "npm audit --omit=dev --audit-level=moderate"
   },
   "devDependencies": {

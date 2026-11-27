@@ -7,7 +7,8 @@
   "description": "Tests de bout en bout (Playwright) — contenu livré par WP11",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:offline": "playwright test offline.spec.ts --project=chromium"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1"

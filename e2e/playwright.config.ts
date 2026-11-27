@@ -14,6 +14,10 @@ export default defineConfig({
     baseURL: process.env.GS_E2E_BASE_URL ?? 'https://localhost:8443',
     ignoreHTTPSErrors: false,
     trace: 'retain-on-failure',
+    // Navigateur préinstallé hors du cache Playwright (CI / environnements sans `playwright install`).
+    launchOptions: process.env.GS_E2E_CHROMIUM
+      ? { executablePath: process.env.GS_E2E_CHROMIUM }
+      : {},
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
