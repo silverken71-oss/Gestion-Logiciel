@@ -17,6 +17,7 @@ import {
   type SecurityHooks,
 } from './http/register-route.js';
 import { registerCoreRoutes } from './http/core-routes.js';
+import { installHttpSecurity, type AuthOptions } from './http/security.js';
 import { modules as defaultModules, type ModuleRegistrar } from './modules/index.js';
 import { systemClock, type Clock } from './types.js';
 
@@ -40,7 +41,10 @@ export interface BuildAppOptions {
   clock?: Clock;
   channel?: Channel;
   logger?: FastifyServerOptions['logger'];
+  /** Points d'extension de sécurité ; défaut : sessions réelles, CSRF/Origin (WP1). */
   security?: SecurityHooks;
+  /** Gardes réseau, limiteurs, hachage, jeton d'installation (WP1). */
+  auth?: AuthOptions;
   /** Modules à enregistrer (défaut : `modules/index.ts`). */
   modules?: readonly ModuleRegistrar[];
   /** Surcharge de services (tests ou WP4 pour `alerts`). */
@@ -81,6 +85,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     requestTimeout: 30_000,
     connectionTimeout: 10_000,
     trustProxy: false,
+    onProtoPoisoning: 'error',
+    onConstructorPoisoning: 'error',
     exposeHeadRoutes: false,
     return503OnClosing: true,
     routerOptions: { caseSensitive: true, ignoreTrailingSlash: false, maxParamLength: 200 },
@@ -97,7 +103,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     channel,
   };
   app.decorate('deps', deps);
-  setRegisterOptions(app, { channel, security: options.security ?? {} });
+  const httpSecurity = installHttpSecurity(app, deps, options.auth);
+  setRegisterOptions(app, { channel, security: options.security ?? httpSecurity.hooks });
 
   // JSON uniquement, plus CSV (import) et flux binaire (restauration) sur leurs routes dédiées.
   app.removeContentTypeParser('text/plain');
