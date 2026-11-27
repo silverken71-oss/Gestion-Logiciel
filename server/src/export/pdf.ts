@@ -4,8 +4,8 @@
  * mention stupéfiants si concerné (EF-66). Texte seul : ni lien, ni JavaScript, ni pièce jointe.
  * Lisible en noir et blanc : filets et libellés textuels, aucune information portée par la couleur.
  */
-import { readFileSync } from 'node:fs';
 import PDFDocument from 'pdfkit';
+import { readAsset } from '../runtime/assets.js';
 import { cleanText } from './sanitize.js';
 import { NARCOTIC_NOTICE, headerLine, type Cell, type ReportDocument } from './types.js';
 
@@ -18,15 +18,11 @@ const PAD = 3;
 type FontBuffers = { regular: Buffer; bold: Buffer };
 let fonts: FontBuffers | undefined;
 
-/** Chargée une fois ; en exécutable unique (SEA), remplacer par `sea.getAsset` (voir §1.1). */
+/** Chargée une fois ; lecture via `runtime/assets` (disque ou asset SEA). */
 function loadFonts(): FontBuffers {
   fonts ??= {
-    regular: readFileSync(
-      new URL('../assets/fonts/atkinson-hyperlegible-latin-400-normal.woff', import.meta.url),
-    ),
-    bold: readFileSync(
-      new URL('../assets/fonts/atkinson-hyperlegible-latin-700-normal.woff', import.meta.url),
-    ),
+    regular: readAsset('assets/fonts/atkinson-hyperlegible-latin-400-normal.woff'),
+    bold: readAsset('assets/fonts/atkinson-hyperlegible-latin-700-normal.woff'),
   };
   return fonts;
 }

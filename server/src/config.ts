@@ -2,16 +2,20 @@
  * Configuration de démarrage (§1) : répertoire de données, adresse et port d'écoute.
  * Priorité : option de ligne de commande > variable d'environnement > défaut.
  *
- *   gestion-stock [start] [--data-dir <dossier>] [--port <n>] [--lan] [--host <adresse>]
- *                         [--allow-public]
+ *   gestion-stock [start] [--data-dir <dossier>] [--port <n>] [--https-port <n>] [--lan]
+ *                         [--host <adresse>] [--allow-public] [--tls-cert <pem> --tls-key <pem>]
  *
- * Variables : `GS_DATA_DIR`, `GS_PORT`, `GS_LISTEN` (`lan` = toutes les interfaces), `GS_HOST`.
- * Par défaut le serveur n'écoute que sur 127.0.0.1:8080 ; `--lan` ouvre toutes les interfaces
+ * Variables : `GS_DATA_DIR`, `GS_PORT`, `GS_HTTPS_PORT`, `GS_LISTEN` (`lan` = toutes les
+ * interfaces), `GS_HOST`. Deux écoutes : HTTPS (8443, CA locale générée au 1er démarrage) pour le
+ * réseau, et HTTP (8080) qui ne sert que la boucle locale, la page de la CA et une redirection
+ * vers HTTPS. Par défaut seule la boucle locale écoute ; `--lan` ouvre toutes les interfaces
  * (les gardes d'IP et d'hôte restent actives, seuls les réseaux privés sont servis).
+ * `--port 0` sans `--https-port` : ports éphémères pour les deux (tests).
  */
 import { defaultDataDir } from './cli.js';
 
 export const DEFAULT_HTTP_PORT = 8080;
+export const DEFAULT_HTTPS_PORT = 8443;
 export const LOOPBACK_HOST = '127.0.0.1';
 export const LAN_HOST = '0.0.0.0';
 
@@ -20,7 +24,13 @@ export interface ServerConfig {
   positional: string[];
   dataDir: string;
   host: string;
+  /** Port HTTP (redirection, page de la CA, application sur localhost). */
   port: number;
+  /** Port HTTPS. */
+  httpsPort: number;
+  /** Certificat et clé fournis par l'administrateur (sinon CA locale). */
+  tlsCert: string | null;
+  tlsKey: string | null;
   /** Écoute sur toutes les interfaces (`--lan`, ou `--host` non loopback). */
   lan: boolean;
   /** `--allow-public` : sert aussi les IP publiques (bandeau et audit). */
@@ -51,6 +61,9 @@ export function parseConfig(
   let dataDir: string | undefined;
   let host: string | undefined;
   let port: string | undefined;
+  let httpsPort: string | undefined;
+  let tlsCert: string | undefined;
+  let tlsKey: string | undefined;
   let lan = env.GS_LISTEN === 'lan';
   let allowPublic = false;
 
@@ -72,6 +85,15 @@ export function parseConfig(
       case '--port':
         port = inline ?? value(++i, name);
         break;
+      case '--https-port':
+        httpsPort = inline ?? value(++i, name);
+        break;
+      case '--tls-cert':
+        tlsCert = inline ?? value(++i, name);
+        break;
+      case '--tls-key':
+        tlsKey = inline ?? value(++i, name);
+        break;
       case '--host':
         host = inline ?? value(++i, name);
         break;
@@ -87,13 +109,26 @@ export function parseConfig(
     }
   }
 
+  if ((tlsCert === undefined) !== (tlsKey === undefined)) {
+    throw new ConfigError('--tls-cert et --tls-key vont ensemble');
+  }
+  const httpPort = parsePort(port ?? env.GS_PORT ?? String(DEFAULT_HTTP_PORT), 'Port');
+  const httpsRaw = httpsPort ?? env.GS_HTTPS_PORT;
   const resolvedHost = host ?? env.GS_HOST ?? (lan ? LAN_HOST : LOOPBACK_HOST);
   return {
     command: positional.shift() ?? 'start',
     positional,
     dataDir: dataDir ?? env.GS_DATA_DIR ?? defaultDataDir(platform, env),
     host: resolvedHost,
-    port: parsePort(port ?? env.GS_PORT ?? String(DEFAULT_HTTP_PORT), 'Port'),
+    port: httpPort,
+    httpsPort:
+      httpsRaw === undefined
+        ? httpPort === 0
+          ? 0
+          : DEFAULT_HTTPS_PORT
+        : parsePort(httpsRaw, 'Port HTTPS'),
+    tlsCert: tlsCert ?? null,
+    tlsKey: tlsKey ?? null,
     lan: resolvedHost !== LOOPBACK_HOST && resolvedHost !== 'localhost' && resolvedHost !== '::1',
     allowPublic,
   };

@@ -3,8 +3,8 @@
  * `nom.local`, IP LAN, `localhost`, boucle locale) ; sinon 421 `MISDIRECTED_REQUEST`.
  * Empêche le DNS rebinding : une page Internet résolue vers l'IP du cabinet n'est pas servie.
  */
-import { hostname, networkInterfaces } from 'node:os';
-import { isPrivateAddress, normalizeIp } from './ip-guard.js';
+import { certificateNames, hostList } from '../tls/lan-addresses.js';
+import { normalizeIp } from './ip-guard.js';
 
 /** Extrait le nom d'hôte (sans port, sans crochets IPv6, minuscules) ; `null` si invalide. */
 export function hostnameOf(hostHeader: string | undefined): string | null {
@@ -17,28 +17,23 @@ export function hostnameOf(hostHeader: string | undefined): string | null {
   return m ? m[1]!.replace(/\.$/, '') : null;
 }
 
-/** Noms servis par défaut : ceux que le certificat serveur porte (WP10, §5.9). */
+/** Noms servis par défaut : ceux que le certificat serveur porte (§5.9, `tls/lan-addresses`). */
 export function defaultAllowedHosts(): string[] {
-  const names = new Set<string>(['localhost', '127.0.0.1', '::1']);
-  const host = hostname().toLowerCase();
-  if (host) {
-    names.add(host);
-    names.add(host.endsWith('.local') ? host : `${host}.local`);
-  }
-  for (const list of Object.values(networkInterfaces())) {
-    for (const addr of list ?? []) {
-      if (isPrivateAddress(addr.address)) names.add(normalizeIp(addr.address));
-    }
-  }
-  return [...names];
+  return hostList(certificateNames());
 }
 
-export function createHostMatcher(
-  allowed: readonly string[],
-): (host: string | undefined) => boolean {
-  const set = new Set(allowed.map((h) => hostnameOf(h) ?? h.toLowerCase()));
+/** Liste fixe, ou fonction évaluée à chaque requête (adresses IP qui changent : DHCP). */
+export type AllowedHosts = readonly string[] | (() => readonly string[]);
+
+function toSet(list: readonly string[]): Set<string> {
+  return new Set(list.map((h) => hostnameOf(h) ?? h.toLowerCase()));
+}
+
+export function createHostMatcher(allowed: AllowedHosts): (host: string | undefined) => boolean {
+  const fixed = typeof allowed === 'function' ? null : toSet(allowed);
   return (host) => {
     const name = hostnameOf(host);
-    return name !== null && set.has(name);
+    if (name === null) return false;
+    return (fixed ?? toSet((allowed as () => readonly string[])())).has(name);
   };
 }
