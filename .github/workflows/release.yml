@@ -129,5 +129,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Versions 0.x et versions suffixées (-rc, -beta…) : publiées comme « pré-version ».
+          pre=""
+          case "${GITHUB_REF_NAME}" in v0.*|*-*) pre="--prerelease" ;; esac
           gh release create "${GITHUB_REF_NAME}" artifacts/* \
-            --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --generate-notes
+            --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --generate-notes $pre
