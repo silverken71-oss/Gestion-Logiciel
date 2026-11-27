@@ -1,0 +1,73 @@
+.stepper {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.step {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 4px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+
+.marker {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font-weight: var(--weight-bold);
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.done {
+  border-bottom-color: var(--color-ok);
+  color: var(--color-ok);
+}
+
+.current {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-text);
+  font-weight: var(--weight-bold);
+}
+
+.current .marker {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.summary {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-weight: var(--weight-bold);
+}
+
+/* Téléphone : seul le résumé « Étape 2 sur 4 » et les pastilles restent. */
+@media (max-width: 599.98px) {
+  .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .step {
+    flex: 0 0 auto;
+  }
+}
