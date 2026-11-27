@@ -2,6 +2,12 @@
 # Script postinstall du paquet macOS (exécuté en root par l'installateur).
 # Crée l'utilisateur système _gestionstock, protège le dossier de données (0700), ajoute le
 # raccourci « Ouvrir le stock », démarre le LaunchDaemon et affiche le jeton d'installation.
+#
+# RT2-05 : le jeton n'est JAMAIS écrit dans un journal par ce script. Il est affiché dans un dialogue
+# de la session ouverte ; à défaut (ou s'il est perdu), un administrateur le relit avec :
+#   sudo -u _gestionstock /usr/local/gestion-stock/gestion-stock print-setup-token
+# Le journal du service (où le serveur rappelle aussi le jeton au premier démarrage) est en 0600,
+# propriété du compte de service : illisible par les autres comptes, y compris le groupe wheel.
 set -u
 
 SERVICE_USER="_gestionstock"
@@ -31,8 +37,10 @@ mkdir -p "${DATA_DIR}"
 chown -R "${SERVICE_USER}:${SERVICE_USER}" "${DATA_DIR}"
 chmod 700 "${DATA_DIR}"
 touch "${LOG}"
-chown "${SERVICE_USER}:wheel" "${LOG}"
-chmod 640 "${LOG}"
+# Mise à jour d'une version antérieure : purge des jetons qu'elle avait écrits dans le journal.
+sed -i '' -E '/Jeton d.{1,3}installation/d' "${LOG}" 2>/dev/null || true
+chown "${SERVICE_USER}:${SERVICE_USER}" "${LOG}"
+chmod 600 "${LOG}"
 chown -R root:wheel "${APP_DIR}"
 chmod 755 "${APP_DIR}" "${APP_DIR}/gestion-stock"
 chown root:wheel "${PLIST}"
@@ -59,7 +67,6 @@ for _ in $(seq 1 20); do
 done
 
 if [ -n "${token}" ]; then
-  echo "Jeton d'installation : ${token}" >> "${LOG}"
   # Affichage dans la session de l'utilisateur connecté, s'il y en a une.
   console_user=$(stat -f%Su /dev/console 2>/dev/null)
   if [ -n "${console_user}" ] && [ "${console_user}" != "root" ]; then
