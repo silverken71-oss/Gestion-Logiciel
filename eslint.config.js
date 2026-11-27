@@ -112,8 +112,29 @@ export default tseslint.config(
     },
   },
   {
+    // web/ : aucun attribut `style` (CSP `style-src 'self'`, §5.7) ; classes CSS uniquement.
+    files: ['web/src/**/*.tsx'],
+    // web/src/scan (WP5) : styles posés via le CSSOM par React, à migrer par son lot.
+    ignores: ['web/src/scan/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...securitySyntax,
+        {
+          selector: "JSXAttribute[name.name='style']",
+          message: 'Style en ligne interdit (CSP §5.7) : utilisez une classe CSS.',
+        },
+      ],
+    },
+  },
+  {
+    // Tests web (Vitest, Node) : lecture des fichiers livrés (jetons CSS) autorisée.
+    files: ['web/src/**/*.test.{ts,tsx}'],
+    rules: { 'no-restricted-imports': 'off' },
+  },
+  {
     // Tests : assertions dynamiques et accès bas niveau tolérés.
-    files: ['**/*.test.ts', 'server/test/**/*.ts', 'e2e/**/*.ts'],
+    files: ['**/*.test.ts', '**/*.test.tsx', 'server/test/**/*.ts', 'e2e/**/*.ts'],
     rules: {
       '@typescript-eslint/no-unsafe-member-access': 'off',
       '@typescript-eslint/no-unsafe-assignment': 'off',
