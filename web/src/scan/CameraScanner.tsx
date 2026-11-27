@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { scanFeedback } from './feedback.js';
+import styles from './CameraScanner.module.css';
 import { CAMERA_FORMATS, loadZxing, toRawScan } from './zxing-loader.js';
 
 export interface CameraScanProps {
@@ -136,28 +137,22 @@ export function CameraScanner({ onRead, onUnavailable }: CameraScanProps): React
   }, []);
 
   if (problem) {
-    return <p role="alert">✕ {CAMERA_MESSAGES[problem]}</p>;
+    return (
+      <p role="alert" className={styles.problem}>
+        ✕ {CAMERA_MESSAGES[problem]}
+      </p>
+    );
   }
   return (
-    <div style={{ position: 'relative', maxWidth: 480 }}>
+    <div className={styles.wrap}>
       <video
         ref={video}
         muted
         playsInline
         aria-label="Aperçu de la caméra"
-        style={{ width: '100%' }}
+        className={styles.video}
       />
-      <div
-        aria-hidden="true"
-        style={{
-          position: 'absolute',
-          inset: '25% 10%',
-          border: '3px solid #fff',
-          outline: '2px solid #000',
-          borderRadius: 8,
-          pointerEvents: 'none',
-        }}
-      />
+      <div aria-hidden="true" className={styles.frame} />
       <p role="status" aria-live="polite">
         {starting ? 'Démarrage de la caméra…' : 'Placez le code dans le cadre.'}
       </p>

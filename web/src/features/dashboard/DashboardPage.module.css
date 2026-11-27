@@ -1,0 +1,23 @@
+.actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-4);
+  margin-block-end: var(--space-5);
+}
+
+.search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-block-end: var(--space-5);
+}
+
+.search > :first-child {
+  flex: 1 1 18rem;
+  margin-block-end: 0;
+}
+
+.sectionTitle {
+  margin-block-end: var(--space-3);
+}

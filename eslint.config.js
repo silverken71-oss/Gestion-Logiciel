@@ -27,6 +27,7 @@ export default tseslint.config(
   {
     ignores: [
       '.claude/**',
+      'web/scripts/**',
       '**/node_modules/**',
       '**/dist/**',
       '**/coverage/**',
@@ -114,8 +115,6 @@ export default tseslint.config(
   {
     // web/ : aucun attribut `style` (CSP `style-src 'self'`, §5.7) ; classes CSS uniquement.
     files: ['web/src/**/*.tsx'],
-    // web/src/scan (WP5) : styles posés via le CSSOM par React, à migrer par son lot.
-    ignores: ['web/src/scan/**'],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -143,7 +142,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.js'],
+    // Configuration de build (Node) : le plugin du service worker lit le disque et calcule une empreinte.
+    files: ['web/vite.config.ts'],
+    rules: { 'no-restricted-imports': 'off' },
+  },
+  {
+    files: ['**/*.js', '**/*.mjs'],
     ...tseslint.configs.disableTypeChecked,
   },
 );
