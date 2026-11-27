@@ -100,6 +100,7 @@ describe('en-têtes de sécurité', () => {
     expect(res.headers['content-security-policy']).toContain("require-trusted-types-for 'script'");
     expect(res.headers['content-security-policy']).toContain('trusted-types gs-sw;');
     expect(res.headers['content-security-policy']).not.toContain("trusted-types 'none'");
+    // RT2-04 : includeSubDomains volontairement omis (cf. security-headers.ts).
     expect(res.headers['strict-transport-security']).toBe('max-age=31536000');
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['referrer-policy']).toBe('no-referrer');

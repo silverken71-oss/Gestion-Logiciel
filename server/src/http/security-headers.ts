@@ -23,6 +23,10 @@ export const CONTENT_SECURITY_POLICY = [
 
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'content-security-policy': CONTENT_SECURITY_POLICY,
+  // Sans `includeSubDomains` ni `preload`, volontairement (RT2-04, rapport red team n°2) : servi sur
+  // IP (HSTS ignoré par les navigateurs, RFC 6797 §8.1.1), sur le nom du PC, `<pc>.local` et
+  // `localhost`, qui n'ont pas de sous-domaines légitimes ; sur `localhost` la directive imposerait
+  // HTTPS à tout service `*.localhost` du poste. Cookie `__Host-` : pas d'injection par sous-domaine.
   'strict-transport-security': 'max-age=31536000',
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
