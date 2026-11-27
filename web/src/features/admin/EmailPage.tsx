@@ -14,6 +14,7 @@ import { TextAreaField } from '../../design/components/TextAreaField.js';
 import { useToast } from '../../design/components/Toast.js';
 import { formatDateTime } from '../../i18n/format.js';
 import { ErrorNote, QueryView } from '../common/QueryView.js';
+import { useWriteGuard } from '../../offline/OfflineProvider.js';
 
 type EmailSettings = RouteResponse<'getEmailSettings'>;
 
@@ -31,6 +32,7 @@ function EmailForm({
   initial: EmailSettings;
   reload: () => void;
 }): ReactElement {
+  const guard = useWriteGuard();
   const api = useApi();
   const toast = useToast();
   const [enabled, setEnabled] = useState(initial.enabled);
@@ -160,7 +162,13 @@ function EmailForm({
           )}
         </Card>
         <ErrorNote error={save.error} title="Paramètres non enregistrés" />
-        <Button type="submit" icon="check" isLoading={save.isPending}>
+        <Button
+          disabled={guard.disabled}
+          title={guard.reason}
+          type="submit"
+          icon="check"
+          isLoading={save.isPending}
+        >
           Enregistrer
         </Button>
       </form>
@@ -178,6 +186,8 @@ function EmailForm({
         />
         <ErrorNote error={test.error} title="Essai impossible" />
         <Button
+          disabled={guard.disabled}
+          title={guard.reason}
           variant="secondary"
           icon="bell"
           isLoading={test.isPending}

@@ -18,6 +18,7 @@ import { formatDateTime } from '../../i18n/format.js';
 import { useCurrentUser } from '../../session/session-context.js';
 import { saveBlob } from '../common/helpers.js';
 import { ErrorNote, QueryView } from '../common/QueryView.js';
+import { useWriteGuard } from '../../offline/OfflineProvider.js';
 
 type User = RouteResponse<'listUsers'>[number];
 type Role = User['role'];
@@ -35,6 +36,7 @@ const ROLE_OPTIONS = [
 
 /** Administration des comptes : création, modification, mot de passe provisoire, déblocage, RGPD. */
 export function UsersPage(): ReactElement {
+  const guard = useWriteGuard();
   usePageTitle('Utilisateurs');
   const api = useApi();
   const toast = useToast();
@@ -137,7 +139,12 @@ export function UsersPage(): ReactElement {
         title="Utilisateurs"
         intro="Les comptes qui peuvent se connecter au logiciel."
         actions={
-          <Button icon="plus" onClick={() => open({ kind: 'create' })}>
+          <Button
+            disabled={guard.disabled}
+            title={guard.reason}
+            icon="plus"
+            onClick={() => open({ kind: 'create' })}
+          >
             Nouvel utilisateur
           </Button>
         }
@@ -190,6 +197,8 @@ export function UsersPage(): ReactElement {
               u.isAnonymized ? null : (
                 <span className="cluster">
                   <Button
+                    disabled={guard.disabled}
+                    title={guard.reason}
                     variant="secondary"
                     size="sm"
                     onClick={() => open({ kind: 'edit', user: u })}
@@ -197,6 +206,8 @@ export function UsersPage(): ReactElement {
                     {`Modifier ${u.displayName}`}
                   </Button>
                   <Button
+                    disabled={guard.disabled}
+                    title={guard.reason}
                     variant="secondary"
                     size="sm"
                     icon="key"
@@ -206,6 +217,8 @@ export function UsersPage(): ReactElement {
                   </Button>
                   {u.lockedUntil && new Date(u.lockedUntil) > new Date() && (
                     <Button
+                      disabled={guard.disabled}
+                      title={guard.reason}
                       variant="secondary"
                       size="sm"
                       icon="lock"
@@ -217,6 +230,8 @@ export function UsersPage(): ReactElement {
                     </Button>
                   )}
                   <Button
+                    disabled={guard.disabled}
+                    title={guard.reason}
                     variant="ghost"
                     size="sm"
                     icon="download"
@@ -226,6 +241,8 @@ export function UsersPage(): ReactElement {
                   </Button>
                   {u.id !== me.user.id && (
                     <Button
+                      disabled={guard.disabled}
+                      title={guard.reason}
                       variant="ghost"
                       size="sm"
                       onClick={() => open({ kind: 'anonymize', user: u })}
@@ -250,6 +267,8 @@ export function UsersPage(): ReactElement {
               Annuler
             </Button>
             <Button
+              disabled={guard.disabled}
+              title={guard.reason}
               isLoading={create.isPending}
               onClick={() => void create.run().then((r) => r && done('Utilisateur créé'))}
             >
@@ -293,6 +312,8 @@ export function UsersPage(): ReactElement {
               Annuler
             </Button>
             <Button
+              disabled={guard.disabled}
+              title={guard.reason}
               isLoading={update.isPending}
               onClick={() => void update.run().then((r) => r && done('Compte modifié'))}
             >
@@ -336,6 +357,8 @@ export function UsersPage(): ReactElement {
               Annuler
             </Button>
             <Button
+              disabled={guard.disabled}
+              title={guard.reason}
               isLoading={reset.isPending}
               onClick={() => void reset.run().then((r) => r && done('Mot de passe réinitialisé'))}
             >

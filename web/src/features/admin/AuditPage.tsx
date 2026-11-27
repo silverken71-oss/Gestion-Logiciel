@@ -18,6 +18,7 @@ import { formatDateTime } from '../../i18n/format.js';
 import common from '../common/common.module.css';
 import { ErrorNote, LoadError } from '../common/QueryView.js';
 import { useUrlParams } from '../common/url-state.js';
+import { useWriteGuard } from '../../offline/OfflineProvider.js';
 
 const DATA_MAX = 160;
 
@@ -29,6 +30,7 @@ function summarize(data: Record<string, unknown>): string {
 
 /** Journal d'audit : consultation filtrée, vérification de la chaîne, purge. */
 export function AuditPage(): ReactElement {
+  const guard = useWriteGuard();
   usePageTitle('Journal d’audit');
   const api = useApi();
   const toast = useToast();
@@ -59,7 +61,13 @@ export function AuditPage(): ReactElement {
         title="Journal d’audit"
         intro="Trace infalsifiable de toutes les actions importantes."
         actions={
-          <Button icon="shield" isLoading={verify.isPending} onClick={() => void verify.run()}>
+          <Button
+            disabled={guard.disabled}
+            title={guard.reason}
+            icon="shield"
+            isLoading={verify.isPending}
+            onClick={() => void verify.run()}
+          >
             Vérifier l’intégrité
           </Button>
         }
@@ -156,7 +164,12 @@ export function AuditPage(): ReactElement {
       <p className="text-muted">
         Supprime les entrées plus anciennes que la durée de conservation réglée dans Paramètres.
       </p>
-      <Button variant="danger" onClick={() => setPurgeOpen(true)}>
+      <Button
+        disabled={guard.disabled}
+        title={guard.reason}
+        variant="danger"
+        onClick={() => setPurgeOpen(true)}
+      >
         Purger les anciennes entrées
       </Button>
       <ConfirmDialog

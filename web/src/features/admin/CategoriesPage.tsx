@@ -13,9 +13,11 @@ import { StatusBadge } from '../../design/components/StatusBadge.js';
 import { useToast } from '../../design/components/Toast.js';
 import type { CategoryItem } from '../common/lookups.js';
 import { ErrorNote, QueryView } from '../common/QueryView.js';
+import { useWriteGuard } from '../../offline/OfflineProvider.js';
 
 /** Catégories de produits : nom et réglages par défaut du suivi lot / péremption. */
 export function CategoriesPage(): ReactElement {
+  const guard = useWriteGuard();
   usePageTitle('Catégories');
   const api = useApi();
   const toast = useToast();
@@ -61,7 +63,12 @@ export function CategoriesPage(): ReactElement {
         title="Catégories"
         intro="Regroupent les produits (consommables, médicaments, matériel…)."
         actions={
-          <Button icon="plus" onClick={() => open('new')}>
+          <Button
+            disabled={guard.disabled}
+            title={guard.reason}
+            icon="plus"
+            onClick={() => open('new')}
+          >
             Nouvelle catégorie
           </Button>
         }
@@ -98,10 +105,18 @@ export function CategoriesPage(): ReactElement {
             ]}
             rowActions={(c) => (
               <span className="cluster">
-                <Button variant="secondary" size="sm" onClick={() => open(c)}>
+                <Button
+                  disabled={guard.disabled}
+                  title={guard.reason}
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => open(c)}
+                >
                   {`Modifier ${c.name}`}
                 </Button>
                 <Button
+                  disabled={guard.disabled}
+                  title={guard.reason}
                   variant="ghost"
                   size="sm"
                   onClick={() =>
@@ -133,8 +148,9 @@ export function CategoriesPage(): ReactElement {
               Annuler
             </Button>
             <Button
+              title={guard.reason}
               isLoading={save.isPending}
-              disabled={name.trim() === ''}
+              disabled={guard.disabled || name.trim() === ''}
               onClick={() =>
                 void save.run().then((r) => {
                   if (r) {

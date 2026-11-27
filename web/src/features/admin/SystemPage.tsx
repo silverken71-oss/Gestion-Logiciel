@@ -9,6 +9,7 @@ import { Card, PageHeader } from '../../design/components/Card.js';
 import { formatDateTime } from '../../i18n/format.js';
 import { QueryView, ErrorNote } from '../common/QueryView.js';
 import styles from '../products/products.module.css';
+import { useWriteGuard } from '../../offline/OfflineProvider.js';
 
 const formatSize = (bytes: number): string =>
   bytes >= 1_048_576
@@ -17,6 +18,7 @@ const formatSize = (bytes: number): string =>
 
 /** Système : version, adresses, taille de la base, contrôle d'intégrité. */
 export function SystemPage(): ReactElement {
+  const guard = useWriteGuard();
   usePageTitle('Système');
   const api = useApi();
   const info = useApiQuery('systemInfo');
@@ -73,7 +75,13 @@ export function SystemPage(): ReactElement {
           quelques secondes.
         </p>
         <ErrorNote error={check.error} title="Contrôle impossible" />
-        <Button icon="shield" isLoading={check.isPending} onClick={() => void check.run()}>
+        <Button
+          disabled={guard.disabled}
+          title={guard.reason}
+          icon="shield"
+          isLoading={check.isPending}
+          onClick={() => void check.run()}
+        >
           Lancer le contrôle
         </Button>
         {report && (
