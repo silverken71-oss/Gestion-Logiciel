@@ -9,6 +9,8 @@
     "node": ">=22.13"
   },
   "scripts": {
+    "start": "node --experimental-transform-types --import ./scripts/register-ts.js src/main.ts",
+    "dev": "node --watch --experimental-transform-types --import ./scripts/register-ts.js src/main.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
