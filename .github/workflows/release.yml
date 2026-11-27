@@ -6,9 +6,11 @@
 # (vérifiée avant utilisation ; le build échoue si elle est absente ou fausse).
 name: Release
 
+# Déclenchement : publication d'une version (« Release ») dans l'interface GitHub, sur une
+# étiquette vX.Y.Z. Les installateurs sont construits puis joints à cette version.
 on:
-  push:
-    tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -125,12 +127,9 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      - name: Version publiée
+      - name: Joindre les installateurs à la version publiée
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Versions 0.x et versions suffixées (-rc, -beta…) : publiées comme « pré-version ».
-          pre=""
-          case "${GITHUB_REF_NAME}" in v0.*|*-*) pre="--prerelease" ;; esac
-          gh release create "${GITHUB_REF_NAME}" artifacts/* \
-            --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --generate-notes $pre
+          gh release upload "${GITHUB_REF_NAME}" artifacts/* \
+            --repo "${GITHUB_REPOSITORY}" --clobber
