@@ -168,7 +168,14 @@ export function DashboardPage(): ReactElement {
       )}
 
       <div className={common.split}>
-        <Card title="À recommander" extra={<Link to="/a-commander">Voir la liste complète</Link>}>
+        <Card
+          title="À recommander"
+          extra={
+            <Link to="/a-commander" className={common.extraLink}>
+              Voir la liste complète
+            </Link>
+          }
+        >
           <QueryView query={orders}>
             {(data) => {
               const lines = data.groups.flatMap((g) => g.lines).slice(0, 6);
@@ -201,7 +208,14 @@ export function DashboardPage(): ReactElement {
           </QueryView>
         </Card>
 
-        <Card title="Bientôt périmés" extra={<Link to="/lots?jours=30">Voir tous les lots</Link>}>
+        <Card
+          title="Bientôt périmés"
+          extra={
+            <Link to="/lots?jours=30" className={common.extraLink}>
+              Voir tous les lots
+            </Link>
+          }
+        >
           <QueryView query={soon}>
             {(data) =>
               data.items.length === 0 ? (
