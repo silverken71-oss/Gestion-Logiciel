@@ -1,0 +1,19 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.vite/
+# Données d'exécution locales (base, clés, certificats, sauvegardes) : jamais commitées
+data/
+*.db
+*.db-wal
+*.db-shm
+*.gsbak
+# Résultats Playwright
+e2e/test-results/
+e2e/playwright-report/
+# Environnement local
+.env
+.env.*
+.DS_Store
+Thumbs.db

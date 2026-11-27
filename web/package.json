@@ -1,0 +1,20 @@
+{
+  "name": "@gestion-stock/web",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "description": "Application web (SPA React) servie par le serveur",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@gestion-stock/shared": "0.1.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "7.18.7",
+    "zod": "4.6.7"
+  }
+}
