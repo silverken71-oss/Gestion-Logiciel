@@ -17,7 +17,9 @@ import { appVersion } from '../system/version.js';
 import {
   backupFileStat,
   backupsDir,
+  checkExternalDir,
   copyBackupTo,
+  ExternalDirError,
   listBackups,
   rotateBackups,
   validateExternalDir,
@@ -108,18 +110,33 @@ export function createBackupService(deps: AppDeps, options: BackupServiceOptions
     return typeof v === 'string' && v !== '' ? v : null;
   }
 
+  /**
+   * Dossier externe revérifié à chaque usage (RT-04) : s'il a été remplacé entre-temps par un lien
+   * symbolique ou déplacé, il n'est plus utilisé (`reason` renseignée).
+   */
+  function safeExternalDir(): { dir: string | null; rejected: string | null } {
+    const ext = externalDir();
+    if (!ext) return { dir: null, rejected: null };
+    try {
+      const real = checkExternalDir(ext, deps.dataDir);
+      return real === ext ? { dir: ext, rejected: null } : { dir: null, rejected: 'MOVED' };
+    } catch (err) {
+      return { dir: null, rejected: err instanceof ExternalDirError ? err.reason : 'INVALID' };
+    }
+  }
+
   function keepCount(): number {
     const v = readSetting(deps.read, 'backup.keep');
     return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 90 ? v : 14;
   }
 
   function list(): BackupFileInfo[] {
-    const ext = externalDir();
+    const ext = safeExternalDir().dir;
     return [...listBackups(localDir, 'local'), ...(ext ? listBackups(ext, 'external') : [])];
   }
 
   function latest(location: 'local' | 'external'): string | null {
-    const dir = location === 'local' ? localDir : externalDir();
+    const dir = location === 'local' ? localDir : safeExternalDir().dir;
     if (!dir) return null;
     return listBackups(dir, location)[0]?.createdAt ?? null;
   }
@@ -143,8 +160,23 @@ export function createBackupService(deps: AppDeps, options: BackupServiceOptions
     const before = getSettings();
     let ext = before.externalDir;
     if (input.externalDir === null) ext = null;
-    else if (input.externalDir !== undefined)
-      ext = validateExternalDir(input.externalDir, deps.dataDir);
+    else if (input.externalDir !== undefined) {
+      try {
+        ext = validateExternalDir(input.externalDir, deps.dataDir);
+      } catch (err) {
+        if (!(err instanceof ExternalDirError)) throw err;
+        // RT-04 : toute tentative refusée est tracée (chemin demandé et motif).
+        recordFailure(actor, ip, {
+          stage: 'settings',
+          error: 'EXTERNAL_DIR_REJECTED',
+          reason: err.reason,
+          externalDir: input.externalDir,
+        });
+        throw AppError.of('VALIDATION_ERROR', undefined, {
+          fields: { externalDir: err.message },
+        });
+      }
+    }
     const at = now();
     deps.withTx((tx) => {
       writeSetting(tx, 'backup.externalDir', ext ?? '', at, actor.userId);
@@ -222,7 +254,8 @@ export function createBackupService(deps: AppDeps, options: BackupServiceOptions
     const keep = keepCount();
     let externalCopied = false;
     let externalError: string | null = null;
-    const ext = externalDir();
+    const { dir: ext, rejected } = safeExternalDir();
+    if (rejected) externalError = `UNSAFE_DIR:${rejected}`;
     if (ext) {
       try {
         copyBackupTo(written.path, ext, written.name);
@@ -272,7 +305,7 @@ export function createBackupService(deps: AppDeps, options: BackupServiceOptions
     let dir: string | null = null;
     if (backupFileStat(localDir, name)) dir = localDir;
     else {
-      const ext = externalDir();
+      const ext = safeExternalDir().dir;
       if (ext && backupFileStat(ext, name)) dir = ext;
     }
     if (!dir) throw AppError.of('NOT_FOUND');

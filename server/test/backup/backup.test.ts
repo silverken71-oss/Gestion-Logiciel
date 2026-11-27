@@ -5,7 +5,9 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,6 +20,7 @@ import { Keystore } from '../../src/crypto/keystore.js';
 import { runAutoBackup } from '../../src/jobs/auto-backup.js';
 import { storeRecoveryMaterial, prepareRecoveryMaterial } from '../../src/modules/backup/keys.js';
 import { preMigrationBackupHook } from '../../src/modules/backup/migration-hook.js';
+import { isForbiddenSystemDir } from '../../src/modules/backup/files.js';
 import { backupServiceFor } from '../../src/modules/backup/service.js';
 import { insertProduct, insertUser } from '../helpers/fixtures.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
@@ -281,6 +284,103 @@ describe('réglages, copie externe et rotation', () => {
     });
     expect(bad.statusCode).toBe(400);
   });
+});
+
+describe('RT-04 : dossier de copie externe restreint et audité', () => {
+  function tmp(): string {
+    const d = mkdtempSync(join(tmpdir(), 'gs-ext-'));
+    dirs.push(d);
+    return d;
+  }
+  async function put(t: TestApp, externalDir: string) {
+    return t.app.inject({
+      method: 'PUT',
+      url: `${API}/settings/backup`,
+      payload: { externalDir, keep: 14, dailyTime: '02:30' },
+    });
+  }
+  function lastFailure(t: TestApp): Record<string, unknown> | null {
+    const row = t.deps.read.get<{ data_json: string }>(
+      "SELECT data_json FROM audit_log WHERE action = 'BACKUP_FAILED' ORDER BY id DESC LIMIT 1",
+    );
+    return row ? (JSON.parse(row.data_json) as Record<string, unknown>) : null;
+  }
+
+  const posixOnly = process.platform === 'win32' ? it.skip : it;
+
+  posixOnly('refuse un lien symbolique (dossier ou parent) et audite le refus', async () => {
+    const { t } = await setup();
+    const real = tmp();
+    const holder = tmp();
+    const link = join(holder, 'lien');
+    symlinkSync(real, link, 'dir');
+    mkdirSync(join(real, 'sous'));
+    for (const target of [link, join(link, 'sous')]) {
+      const res = await put(t, target);
+      expect(res.statusCode, target).toBe(400);
+      expect(res.json().error.fields.externalDir).toMatch(/symbolique/);
+      expect(lastFailure(t)).toMatchObject({
+        stage: 'settings',
+        error: 'EXTERNAL_DIR_REJECTED',
+        reason: 'SYMLINK',
+        externalDir: target,
+      });
+    }
+  });
+
+  posixOnly('refuse les dossiers système, même inscriptibles', async () => {
+    const { t } = await setup();
+    for (const target of ['/', '/etc', '/usr/share', '/var/lib', '/tmp', '/home']) {
+      const res = await put(t, target);
+      expect(res.statusCode, target).toBe(400);
+      expect(lastFailure(t)?.reason, target).toBe('SYSTEM_DIR');
+    }
+  });
+
+  it('refuse un chemin non normalisé et un parent du répertoire de données', async () => {
+    const { t } = await setup();
+    const ext = tmp();
+    mkdirSync(join(ext, 'a'));
+    expect((await put(t, join(ext, 'a') + '/../a')).statusCode).toBe(400);
+    expect(lastFailure(t)?.reason).toBe('NOT_NORMALIZED');
+    // Parent du répertoire de données : la rotation y côtoierait les données de l'application.
+    expect((await put(t, join(t.testDb.dir, '..'))).statusCode).toBe(400);
+    const parent = realpathSync(join(t.testDb.dir, '..'));
+    const res = await put(t, parent);
+    expect(res.statusCode).toBe(400);
+    expect(['DATA_DIR', 'SYSTEM_DIR']).toContain(lastFailure(t)?.reason);
+  });
+
+  it('liste des dossiers système interdits (POSIX et Windows)', () => {
+    const env = { SystemDrive: 'C:', SystemRoot: 'C:\\Windows' };
+    expect(isForbiddenSystemDir('C:\\Windows\\Temp', 'win32', env)).toBe(true);
+    expect(isForbiddenSystemDir('c:\\program files\\x', 'win32', env)).toBe(true);
+    expect(isForbiddenSystemDir('C:\\', 'win32', env)).toBe(true);
+    expect(isForbiddenSystemDir('E:\\', 'win32', env)).toBe(false);
+    expect(isForbiddenSystemDir('C:\\Users\\cabinet\\Sauvegardes', 'win32', env)).toBe(false);
+    expect(isForbiddenSystemDir('/etc/cron.d', 'linux')).toBe(true);
+    expect(isForbiddenSystemDir('/media/usb', 'linux')).toBe(false);
+    expect(isForbiddenSystemDir('/media', 'linux')).toBe(true);
+  });
+
+  posixOnly(
+    'dossier remplacé par un lien après configuration : copie refusée et auditée',
+    async () => {
+      const { t } = await setup();
+      const ext = tmp();
+      expect((await put(t, ext)).statusCode).toBe(200);
+      const elsewhere = tmp();
+      rmSync(ext, { recursive: true });
+      symlinkSync(elsewhere, ext, 'dir');
+      await createBackup(t);
+      expect(readdirSync(elsewhere)).toEqual([]);
+      expect(lastFailure(t)).toMatchObject({ stage: 'external', error: 'UNSAFE_DIR:SYMLINK' });
+      const list = (await t.app.inject({ method: 'GET', url: `${API}/backups` })).json<
+        { location: string }[]
+      >();
+      expect(list.filter((f) => f.location === 'external')).toHaveLength(0);
+    },
+  );
 });
 
 describe('restauration', () => {

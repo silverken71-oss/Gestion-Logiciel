@@ -15,10 +15,17 @@ import {
   realpathSync,
   renameSync,
   rmSync,
-  statSync,
   unlinkSync,
 } from 'node:fs';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import {
+  isAbsolute,
+  join,
+  posix as posixPath,
+  relative,
+  resolve,
+  sep,
+  win32 as win32Path,
+} from 'node:path';
 import { BACKUP_NAME_RE } from '@gestion-stock/shared/schemas/backup';
 import { AppError } from '../../errors.js';
 
@@ -126,41 +133,177 @@ function isInside(child: string, parent: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel) && rel.split(sep)[0] !== '..');
 }
 
+/** Erreur de validation du dossier externe (raison stable, auditée). */
+export class ExternalDirError extends Error {
+  readonly reason: string;
+  constructor(reason: string, message: string) {
+    super(message);
+    this.name = 'ExternalDirError';
+    this.reason = reason;
+  }
+}
+
+/** Arborescences système interdites (et tout ce qu'elles contiennent). */
+const POSIX_FORBIDDEN_TREES = [
+  '/bin',
+  '/boot',
+  '/dev',
+  '/etc',
+  '/lib',
+  '/lib32',
+  '/lib64',
+  '/libx32',
+  '/proc',
+  '/root',
+  '/run',
+  '/sbin',
+  '/snap',
+  '/sys',
+  '/usr',
+  '/var/cache',
+  '/var/lib',
+  '/var/log',
+  '/var/run',
+  '/var/spool',
+  '/var/db',
+  '/System',
+  '/Library',
+  '/Applications',
+  '/private/etc',
+  '/private/var/db',
+  '/private/var/root',
+  '/cores',
+];
+/** Dossiers interdits en tant que tels (leurs sous-dossiers restent possibles). */
+const POSIX_FORBIDDEN_EXACT = [
+  '/',
+  '/home',
+  '/Users',
+  '/var',
+  '/private',
+  '/private/var',
+  '/tmp',
+  '/private/tmp',
+  '/mnt',
+  '/media',
+  '/Volumes',
+  '/opt',
+  '/srv',
+];
+
+function windowsForbidden(env: NodeJS.ProcessEnv): { trees: string[]; exact: string[] } {
+  const drive = (env.SystemDrive ?? 'C:').replace(/[\\/]+$/, '');
+  const trees = [
+    env.SystemRoot ?? `${drive}\\Windows`,
+    env.ProgramFiles ?? `${drive}\\Program Files`,
+    env['ProgramFiles(x86)'] ?? `${drive}\\Program Files (x86)`,
+    env.ProgramData ?? `${drive}\\ProgramData`,
+  ];
+  return { trees, exact: [`${drive}\\`, `${drive}\\Users`] };
+}
+
+/** Vrai si `dir` (chemin réel) est un dossier système interdit comme destination. */
+export function isForbiddenSystemDir(
+  dir: string,
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (platform === 'win32') {
+    const p = win32Path.resolve(dir).toLowerCase();
+    const { trees, exact } = windowsForbidden(env);
+    const norm = (x: string): string => win32Path.resolve(x).toLowerCase();
+    return (
+      exact.some((e) => norm(e) === p) ||
+      trees.some((t) => {
+        const rel = win32Path.relative(norm(t), p);
+        return rel === '' || (!rel.startsWith('..') && !win32Path.isAbsolute(rel));
+      })
+    );
+  }
+  const p = posixPath.resolve(dir);
+  return (
+    POSIX_FORBIDDEN_EXACT.includes(p) ||
+    POSIX_FORBIDDEN_TREES.some((t) => p === t || p.startsWith(`${t}/`))
+  );
+}
+
+function samePath(a: string, b: string): boolean {
+  return process.platform === 'win32' || process.platform === 'darwin'
+    ? a.toLowerCase() === b.toLowerCase()
+    : a === b;
+}
+
 /**
- * Valide le dossier de copie externe : chemin absolu existant, dossier, hors du répertoire de
- * données, inscriptible (fichier sonde). Renvoie le chemin réel.
+ * Contrôles structurels (RT-04), sans écriture : chemin absolu normalisé, existant, dossier, aucun
+ * lien symbolique (ni le dossier ni un parent : `realpath` doit rendre le chemin tel quel), hors
+ * dossiers système, ni dans le répertoire de données ni parent de celui-ci. Renvoie le chemin réel.
  */
-export function validateExternalDir(input: string, dataDir: string): string {
-  const fail = (message: string): never => {
-    throw AppError.of('VALIDATION_ERROR', undefined, { fields: { externalDir: message } });
-  };
-  if (input.includes('\0') || !isAbsolute(input)) fail('Indiquez un chemin absolu');
+export function checkExternalDir(input: string, dataDir: string): string {
+  if (input.includes('\0') || !isAbsolute(input)) {
+    throw new ExternalDirError('NOT_ABSOLUTE', 'Indiquez un chemin absolu');
+  }
+  const resolved = resolve(input);
+  const trimmed = input.length > 1 ? input.replace(/[\\/]+$/, '') : input;
+  if (!samePath(resolved, trimmed) && !samePath(resolved, input)) {
+    throw new ExternalDirError('NOT_NORMALIZED', 'Indiquez un chemin sans « . » ni « .. »');
+  }
   let real: string;
   try {
-    real = realpathSync(input);
+    real = realpathSync.native(resolved);
   } catch {
-    return fail('Dossier introuvable');
+    throw new ExternalDirError('NOT_FOUND', 'Dossier introuvable');
   }
-  if (!statSync(real).isDirectory()) fail('Ce chemin n’est pas un dossier');
+  if (!samePath(real, resolved)) {
+    throw new ExternalDirError(
+      'SYMLINK',
+      'Lien symbolique ou raccourci refusé : indiquez le chemin réel du dossier',
+    );
+  }
+  const st = lstatSync(real);
+  if (st.isSymbolicLink() || !st.isDirectory()) {
+    throw new ExternalDirError('NOT_A_DIRECTORY', 'Ce chemin n’est pas un dossier');
+  }
+  if (isForbiddenSystemDir(real)) {
+    throw new ExternalDirError(
+      'SYSTEM_DIR',
+      'Dossier système refusé : choisissez un dossier dédié',
+    );
+  }
   let dataReal = dataDir;
   try {
-    dataReal = realpathSync(dataDir);
+    dataReal = realpathSync.native(dataDir);
   } catch {
     /* répertoire de données pas encore créé */
   }
-  if (isInside(real, dataReal)) fail('Choisissez un dossier hors du répertoire de l’application');
+  if (isInside(real, dataReal) || isInside(dataReal, real)) {
+    throw new ExternalDirError(
+      'DATA_DIR',
+      'Choisissez un dossier hors du répertoire de l’application',
+    );
+  }
+  return real;
+}
+
+/**
+ * Valide le dossier de copie externe à la configuration : contrôles de `checkExternalDir` puis
+ * inscriptibilité (fichier sonde au nom généré). Lève `ExternalDirError`.
+ */
+export function validateExternalDir(input: string, dataDir: string): string {
+  const real = checkExternalDir(input, dataDir);
   const probe = join(real, `.gs-probe-${randomBytes(8).toString('hex')}`);
   try {
     closeSync(openSync(probe, 'wx', 0o600));
     unlinkSync(probe);
   } catch {
-    fail('Dossier non inscriptible');
+    throw new ExternalDirError('NOT_WRITABLE', 'Dossier non inscriptible');
   }
   return real;
 }
 
 /** Copie atomique (fichier `.part` puis renommage) ; ne remplace jamais un fichier existant. */
 export function copyBackupTo(src: string, dir: string, name: string): void {
+  // Noms générés par le serveur uniquement (RT-04) : jamais de nom fourni par l'utilisateur.
+  if (!BACKUP_NAME_RE.test(name)) throw new Error('Nom de sauvegarde invalide');
   const part = join(dir, `${name}.part`);
   try {
     copyFileSync(src, part, fsConstants.COPYFILE_EXCL);
