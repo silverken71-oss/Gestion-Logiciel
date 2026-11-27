@@ -11,7 +11,9 @@ import { Icon, type IconName } from '../../design/icons/Icon.js';
 import { StatusBadge } from '../../design/components/StatusBadge.js';
 import { expiryLabel } from '../../design/components/status.js';
 import { formatDate, formatNumber, plural } from '../../i18n/format.js';
+import { useOffline } from '../../offline/OfflineProvider.js';
 import { useCurrentUser } from '../../session/session-context.js';
+import { localDashboard } from './local-dashboard.js';
 import { todayIso } from '../common/helpers.js';
 import { QueryView } from '../common/QueryView.js';
 import common from '../common/common.module.css';
@@ -45,11 +47,20 @@ export function DashboardPage(): ReactElement {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   usePageTitle('Accueil');
-  const summary = useApiQuery('alertSummary');
-  const soon = useApiQuery('listStock', {
-    query: { expiresBefore: todayIso(SOON_DAYS), sort: 'expiry', pageSize: 8 },
-  });
-  const orders = useApiQuery('orderSuggestions');
+  const off = useOffline();
+  const offline = off.mode === 'offline';
+  const remote = { enabled: !offline };
+  const summaryQ = useApiQuery('alertSummary', undefined, remote);
+  const soonQ = useApiQuery(
+    'listStock',
+    { query: { expiresBefore: todayIso(SOON_DAYS), sort: 'expiry', pageSize: 8 } },
+    remote,
+  );
+  const ordersQ = useApiQuery('orderSuggestions', undefined, remote);
+  const local = offline && off.lookup ? localDashboard(off.lookup, off.alerts, SOON_DAYS) : null;
+  const summary = local?.summary ?? summaryQ;
+  const soon = local?.soon ?? soonQ;
+  const orders = local?.orders ?? ordersQ;
   const byType = summary.data?.byType ?? {};
   const loaded = summary.data !== undefined;
 

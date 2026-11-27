@@ -14,6 +14,7 @@ import { StatusBadge } from '../../design/components/StatusBadge.js';
 import { useToast } from '../../design/components/Toast.js';
 import { formatDate, formatDateTime } from '../../i18n/format.js';
 import { useCurrentUser } from '../../session/session-context.js';
+import { useOffline, useWriteGuard } from '../../offline/OfflineProvider.js';
 import common from '../common/common.module.css';
 import { ExportButtons } from '../common/ExportButtons.js';
 import { ProductFinder } from '../common/ProductFinder.js';
@@ -32,6 +33,8 @@ function CheckCard({
 }): ReactElement {
   const api = useApi();
   const toast = useToast();
+  const guard = useWriteGuard();
+  const { refresh } = useOffline();
   const [present, setPresent] = useState<Record<number, number | null>>(
     Object.fromEntries(prep.lines.map((l) => [l.productId, l.presentQty])),
   );
@@ -112,12 +115,15 @@ function CheckCard({
           <Button
             icon="check"
             isLoading={save.isPending}
+            disabled={guard.disabled}
+            title={guard.reason}
             onClick={() =>
               void save.run().then((r) => {
                 if (r) {
                   setResult(r);
                   toast.show({ title: 'Contrôle enregistré' });
                   onDone();
+                  void refresh().catch(() => undefined);
                 }
               })
             }

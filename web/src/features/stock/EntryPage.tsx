@@ -15,6 +15,7 @@ import { Select } from '../../design/components/Select.js';
 import { StatusBadge } from '../../design/components/StatusBadge.js';
 import { useToast } from '../../design/components/Toast.js';
 import { formatNumber, plural } from '../../i18n/format.js';
+import { useOffline, useWriteGuard } from '../../offline/OfflineProvider.js';
 import common from '../common/common.module.css';
 import { intParam, newOperationId } from '../common/helpers.js';
 import { locationOptions, useLocations, type LocationItem } from '../common/lookups.js';
@@ -69,6 +70,8 @@ export function EntryPage(): ReactElement {
   usePageTitle('Entrée de stock');
   const api = useApi();
   const toast = useToast();
+  const guard = useWriteGuard();
+  const { refresh } = useOffline();
   const [params] = useSearchParams();
   const locations = useLocations();
   const [lines, setLines] = useState<EntryLine[]>([]);
@@ -151,6 +154,7 @@ export function EntryPage(): ReactElement {
     });
     if (result) {
       setDone(result);
+      void refresh().catch(() => undefined);
       toast.show({
         title: 'Entrée enregistrée',
         message: plural(result.movements.length, 'ligne'),
@@ -341,7 +345,8 @@ export function EntryPage(): ReactElement {
         <Button
           icon="check"
           isLoading={submit.isPending}
-          disabled={lines.length === 0}
+          disabled={lines.length === 0 || guard.disabled}
+          title={guard.reason}
           onClick={() => void send()}
         >
           {`Enregistrer l’entrée (${plural(lines.length, 'ligne')})`}

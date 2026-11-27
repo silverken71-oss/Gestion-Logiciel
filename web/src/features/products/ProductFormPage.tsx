@@ -14,6 +14,7 @@ import { NumberField } from '../../design/components/NumberField.js';
 import { Select } from '../../design/components/Select.js';
 import { TextAreaField } from '../../design/components/TextAreaField.js';
 import { useToast } from '../../design/components/Toast.js';
+import { useOffline, useWriteGuard } from '../../offline/OfflineProvider.js';
 import { useCategories } from '../common/lookups.js';
 import { ErrorNote, LoadError, QueryView } from '../common/QueryView.js';
 import styles from './products.module.css';
@@ -84,6 +85,8 @@ function ProductForm({ initial, editing, initialCode }: ProductFormProps): React
   const api = useApi();
   const navigate = useNavigate();
   const toast = useToast();
+  const guard = useWriteGuard();
+  const { refresh } = useOffline();
   const categories = useCategories();
   const [form, setForm] = useState<FormState>(initial);
   const [code, setCode] = useState(initialCode ?? '');
@@ -151,6 +154,7 @@ function ProductForm({ initial, editing, initialCode }: ProductFormProps): React
     if (!validate()) return;
     const result = await save.run();
     if (result) {
+      void refresh().catch(() => undefined);
       toast.show({ title: editing ? 'Produit modifié' : 'Produit créé', message: result.name });
       void navigate(`/produits/${result.id}`);
     }
@@ -293,7 +297,13 @@ function ProductForm({ initial, editing, initialCode }: ProductFormProps): React
         </Banner>
       )}
       <div className="cluster">
-        <Button type="submit" icon="check" isLoading={save.isPending}>
+        <Button
+          type="submit"
+          icon="check"
+          isLoading={save.isPending}
+          disabled={guard.disabled}
+          title={guard.reason}
+        >
           {editing ? 'Enregistrer les modifications' : 'Créer le produit'}
         </Button>
         <Button variant="secondary" onClick={() => void navigate(-1)}>

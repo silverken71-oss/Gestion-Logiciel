@@ -16,6 +16,7 @@ import { StatusBadge } from '../../design/components/StatusBadge.js';
 import { TextAreaField } from '../../design/components/TextAreaField.js';
 import { useToast } from '../../design/components/Toast.js';
 import { formatDate, plural } from '../../i18n/format.js';
+import { useOffline, useWriteGuard } from '../../offline/OfflineProvider.js';
 import common from '../common/common.module.css';
 import { intParam, newOperationId, useDebounced } from '../common/helpers.js';
 import { REASON_LABELS } from '../common/lookups.js';
@@ -30,6 +31,8 @@ export function ExitPage(): ReactElement {
   usePageTitle('Sortie de stock');
   const api = useApi();
   const toast = useToast();
+  const guard = useWriteGuard();
+  const { refresh } = useOffline();
   const [params] = useSearchParams();
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [locationId, setLocationId] = useState<number | null>(null);
@@ -142,6 +145,7 @@ export function ExitPage(): ReactElement {
     const result = await submit.run();
     if (!result) return;
     setDone(result);
+    void refresh().catch(() => undefined);
     toast.show({
       title: 'Sortie enregistrée',
       message: `${plural(effectiveQty, product!.stockUnit)} — ${product!.name}`,
@@ -151,6 +155,7 @@ export function ExitPage(): ReactElement {
           void undo.run(result.movements.map((m) => m.id)).then((ok) => {
             if (ok !== undefined) {
               toast.show({ title: 'Sortie annulée', message: 'Le stock a été rétabli.' });
+              void refresh().catch(() => undefined);
               setDone(null);
               operationId.current = newOperationId();
               void loadProduct(product!.id);
@@ -353,7 +358,13 @@ export function ExitPage(): ReactElement {
                 <span>
                   {plural(effectiveQty, product.stockUnit)} · {REASON_LABELS[reason]}
                 </span>
-                <Button icon="arrow-out" isLoading={submit.isPending} onClick={() => void send()}>
+                <Button
+                  icon="arrow-out"
+                  isLoading={submit.isPending}
+                  disabled={guard.disabled}
+                  title={guard.reason}
+                  onClick={() => void send()}
+                >
                   {`Sortir ${plural(effectiveQty, product.stockUnit)}`}
                 </Button>
               </div>

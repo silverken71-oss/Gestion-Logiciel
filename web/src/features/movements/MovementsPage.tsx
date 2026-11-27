@@ -18,6 +18,7 @@ import { TextAreaField } from '../../design/components/TextAreaField.js';
 import { useToast } from '../../design/components/Toast.js';
 import { formatDate, formatDateTime } from '../../i18n/format.js';
 import { useCurrentUser } from '../../session/session-context.js';
+import { useOffline, useWriteGuard } from '../../offline/OfflineProvider.js';
 import common from '../common/common.module.css';
 import { MOVEMENT_TYPE_LABELS, REASON_LABELS, useLocationOptions } from '../common/lookups.js';
 import { ErrorNote, LoadError } from '../common/QueryView.js';
@@ -31,6 +32,8 @@ export function MovementsPage(): ReactElement {
   usePageTitle('Mouvements');
   const api = useApi();
   const toast = useToast();
+  const guard = useWriteGuard();
+  const { refresh } = useOffline();
   const me = useCurrentUser();
   const url = useUrlParams();
   const { options: locationOpts } = useLocationOptions();
@@ -219,12 +222,14 @@ export function MovementsPage(): ReactElement {
             <Button
               variant="danger"
               isLoading={cancel.isPending}
-              disabled={note.trim() === ''}
+              disabled={note.trim() === '' || guard.disabled}
+              title={guard.reason}
               onClick={() =>
                 void cancel.run().then((r) => {
                   if (r) {
                     setTarget(null);
                     toast.show({ title: 'Mouvement annulé', message: 'Le stock a été rétabli.' });
+                    void refresh().catch(() => undefined);
                     list.reload();
                   }
                 })

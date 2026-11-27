@@ -17,6 +17,8 @@ beforeAll(() => {
   writeFileSync(join(dir, 'index.html'), '<!doctype html><title>SPA</title>');
   writeFileSync(join(dir, 'assets', 'app-abc123.js'), BIG_JS);
   writeFileSync(join(dir, 'favicon.svg'), '<svg/>');
+  writeFileSync(join(dir, 'sw.js'), 'self.addEventListener("fetch",()=>{});');
+  writeFileSync(join(dir, 'manifest.webmanifest'), '{}');
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -70,6 +72,15 @@ describe('route statique', () => {
     const plain = await a.inject({ method: 'GET', url: '/assets/app-abc123.js' });
     expect(plain.headers['content-encoding']).toBeUndefined();
     expect(plain.body).toBe(BIG_JS);
+    await a.close();
+  });
+  it('sw.js et le manifeste sont toujours revalidés (no-cache)', async () => {
+    const a = await app();
+    for (const url of ['/sw.js', '/manifest.webmanifest']) {
+      const res = await a.inject({ method: 'GET', url });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['cache-control']).toBe('no-cache');
+    }
     await a.close();
   });
   it('404 JSON pour une API ou un fichier inconnu ; HEAD sans corps', async () => {

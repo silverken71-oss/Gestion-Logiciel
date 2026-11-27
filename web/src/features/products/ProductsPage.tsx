@@ -17,6 +17,8 @@ import { productStateStatus } from '../../design/components/status.js';
 import { formatDate, formatNumber } from '../../i18n/format.js';
 import common from '../common/common.module.css';
 import { STATE_FILTER_LABELS, useCategories } from '../common/lookups.js';
+import { useOffline, useWriteGuard } from '../../offline/OfflineProvider.js';
+import { OfflineProducts } from '../common/offline-views.js';
 import { LoadError } from '../common/QueryView.js';
 import { formatSort, numParam, parseSort, useUrlParams } from '../common/url-state.js';
 
@@ -31,19 +33,36 @@ export function ProductsPage(): ReactElement {
   const state = STATES.find((s) => s === url.get('etat'));
   const sort = parseSort(url.get('tri'));
   const archived = url.get('archives') === '1';
-  const list = useApiQuery('listProducts', {
-    query: {
-      q: q || undefined,
-      categoryId: numParam(url.get('categorie')),
-      state,
-      includeArchived: archived,
-      sort:
-        sort && ['name', 'totalQty', 'category'].includes(sort.key) ? formatSort(sort) : undefined,
-      page: url.page,
-      pageSize: 25,
+  const off = useOffline();
+  const guard = useWriteGuard();
+  const list = useApiQuery(
+    'listProducts',
+    {
+      query: {
+        q: q || undefined,
+        categoryId: numParam(url.get('categorie')),
+        state,
+        includeArchived: archived,
+        sort:
+          sort && ['name', 'totalQty', 'category'].includes(sort.key)
+            ? formatSort(sort)
+            : undefined,
+        page: url.page,
+        pageSize: 25,
+      },
     },
-  });
+    { enabled: off.mode !== 'offline' },
+  );
   const filtered = Boolean(q || state || url.get('categorie') || archived);
+
+  if (off.mode === 'offline' && off.lookup) {
+    return (
+      <>
+        <PageHeader title="Produits" intro="Consultation hors ligne : lecture seule." />
+        <OfflineProducts lookup={off.lookup} />
+      </>
+    );
+  }
 
   return (
     <>
@@ -51,9 +70,15 @@ export function ProductsPage(): ReactElement {
         title="Produits"
         intro="Tous les produits du cabinet, avec leur stock et leur état."
         actions={
-          <LinkButton to="/produits/nouveau" icon="plus">
-            Nouveau produit
-          </LinkButton>
+          guard.disabled ? (
+            <Button icon="plus" disabled title={guard.reason}>
+              Nouveau produit
+            </Button>
+          ) : (
+            <LinkButton to="/produits/nouveau" icon="plus">
+              Nouveau produit
+            </LinkButton>
+          )
         }
       />
       <form

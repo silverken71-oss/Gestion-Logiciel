@@ -14,6 +14,7 @@ import { Select } from '../../design/components/Select.js';
 import { StatusBadge } from '../../design/components/StatusBadge.js';
 import { useToast } from '../../design/components/Toast.js';
 import { formatDate, plural } from '../../i18n/format.js';
+import { useOffline, useWriteGuard } from '../../offline/OfflineProvider.js';
 import common from '../common/common.module.css';
 import { newOperationId } from '../common/helpers.js';
 import { locationOptions, useLocations } from '../common/lookups.js';
@@ -27,6 +28,8 @@ export function TransferPage(): ReactElement {
   usePageTitle('Transfert');
   const api = useApi();
   const toast = useToast();
+  const guard = useWriteGuard();
+  const { refresh } = useOffline();
   const locations = useLocations();
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [lineKey, setLineKey] = useState('');
@@ -92,6 +95,7 @@ export function TransferPage(): ReactElement {
     const r = await submit.run();
     if (r) {
       setDone(true);
+      void refresh().catch(() => undefined);
       toast.show({
         title: 'Transfert enregistré',
         message: `${plural(quantity!, product!.stockUnit)} déplacé(s).`,
@@ -225,7 +229,13 @@ export function TransferPage(): ReactElement {
                   </ul>
                 </Banner>
               )}
-              <Button icon="transfer" isLoading={submit.isPending} onClick={() => void send()}>
+              <Button
+                icon="transfer"
+                isLoading={submit.isPending}
+                disabled={guard.disabled}
+                title={guard.reason}
+                onClick={() => void send()}
+              >
                 Enregistrer le transfert
               </Button>
             </>

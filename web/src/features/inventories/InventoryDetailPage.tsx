@@ -19,6 +19,7 @@ import { Select } from '../../design/components/Select.js';
 import { StatusBadge } from '../../design/components/StatusBadge.js';
 import { useToast } from '../../design/components/Toast.js';
 import { formatDate } from '../../i18n/format.js';
+import { useOffline, useWriteGuard } from '../../offline/OfflineProvider.js';
 import { ExportButtons } from '../common/ExportButtons.js';
 import { locationOptions, useLocations } from '../common/lookups.js';
 import { ProductFinder } from '../common/ProductFinder.js';
@@ -33,6 +34,8 @@ export function InventoryDetailPage(): ReactElement {
   const inventoryId = Number(id);
   const api = useApi();
   const toast = useToast();
+  const guard = useWriteGuard();
+  const { refresh } = useOffline();
   const navigate = useNavigate();
   const query = useApiQuery('getInventory', { params: { id: inventoryId } });
   const locations = useLocations();
@@ -101,7 +104,12 @@ export function InventoryDetailPage(): ReactElement {
               }
               actions={
                 open && (
-                  <Button icon="check" onClick={() => setValidateOpen(true)}>
+                  <Button
+                    icon="check"
+                    disabled={guard.disabled}
+                    title={guard.reason}
+                    onClick={() => setValidateOpen(true)}
+                  >
                     Valider l’inventaire
                   </Button>
                 )
@@ -319,6 +327,7 @@ export function InventoryDetailPage(): ReactElement {
                       void validate.run().then((r) => {
                         if (r) {
                           setValidateOpen(false);
+                          void refresh().catch(() => undefined);
                           toast.show({
                             title: 'Inventaire validé',
                             message: `${r.movementsCreated} correction(s) de stock.`,
