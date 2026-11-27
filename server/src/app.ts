@@ -10,6 +10,8 @@ import { createReader, createWithTx, type Tx, type WithTx } from './db/tx.js';
 import type { Keystore } from './crypto/keystore.js';
 import { createAuditService, type AuditService } from './modules/audit/service.js';
 import { createAlertsService, type AlertsService } from './modules/alerts/service.js';
+import { createEmailService, type EmailService } from './modules/email/service.js';
+import type { MailSender } from './modules/email/transport.js';
 import { installErrorHandlers } from './http/errors.js';
 import {
   installRouteGuard,
@@ -30,6 +32,7 @@ export interface AppDeps {
   clock: Clock;
   audit: AuditService;
   alerts: AlertsService;
+  email: EmailService;
   channel: Channel;
 }
 
@@ -44,7 +47,11 @@ export interface BuildAppOptions {
   /** Modules à enregistrer (défaut : `modules/index.ts`). */
   modules?: readonly ModuleRegistrar[];
   /** Surcharge de services (tests ou WP4 pour `alerts`). */
-  services?: Partial<Pick<AppDeps, 'audit' | 'alerts'>>;
+  services?: Partial<Pick<AppDeps, 'audit' | 'alerts' | 'email'>>;
+  /** Émetteur SMTP (tests : en mémoire). Défaut : nodemailer. */
+  mailSender?: MailSender;
+  /** URL du logiciel sur le LAN, citée dans le récapitulatif e-mail. */
+  baseUrl?: string;
 }
 
 declare module 'fastify' {
@@ -86,14 +93,29 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     routerOptions: { caseSensitive: true, ignoreTrailingSlash: false, maxParamLength: 200 },
   });
 
+  const withTx = createWithTx(options.db);
+  const read = createReader(options.db);
+  const audit =
+    options.services?.audit ?? createAuditService({ keystore: options.keystore, clock });
   const deps: AppDeps = {
     db: options.db,
-    withTx: createWithTx(options.db),
-    read: createReader(options.db),
+    withTx,
+    read,
     keystore: options.keystore,
     clock,
-    audit: options.services?.audit ?? createAuditService({ keystore: options.keystore, clock }),
-    alerts: options.services?.alerts ?? createAlertsService(),
+    audit,
+    alerts: options.services?.alerts ?? createAlertsService({ clock }),
+    email:
+      options.services?.email ??
+      createEmailService({
+        withTx,
+        read,
+        keystore: options.keystore,
+        clock,
+        audit,
+        ...(options.mailSender ? { sender: options.mailSender } : {}),
+        baseUrl: options.baseUrl ?? null,
+      }),
     channel,
   };
   app.decorate('deps', deps);
