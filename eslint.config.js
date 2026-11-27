@@ -27,6 +27,8 @@ export default tseslint.config(
   {
     ignores: [
       '.claude/**',
+      'packaging/sea/build/**',
+      'packaging/sea/dist/**',
       'web/scripts/**',
       '**/node_modules/**',
       '**/dist/**',
