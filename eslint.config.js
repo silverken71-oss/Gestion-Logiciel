@@ -114,8 +114,6 @@ export default tseslint.config(
   {
     // web/ : aucun attribut `style` (CSP `style-src 'self'`, §5.7) ; classes CSS uniquement.
     files: ['web/src/**/*.tsx'],
-    // web/src/scan (WP5) : styles posés via le CSSOM par React, à migrer par son lot.
-    ignores: ['web/src/scan/**'],
     rules: {
       'no-restricted-syntax': [
         'error',

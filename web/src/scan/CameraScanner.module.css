@@ -1,0 +1,26 @@
+.wrap {
+  position: relative;
+  max-width: 30rem;
+}
+
+.video {
+  width: 100%;
+  border-radius: var(--radius);
+  background: var(--color-surface-sunken);
+}
+
+.frame {
+  position: absolute;
+  inset: 12% 10% auto;
+  height: 50%;
+  border: 3px solid #fff;
+  outline: 2px solid #000;
+  border-radius: var(--radius);
+  pointer-events: none;
+}
+
+.problem {
+  margin: 0;
+  color: var(--color-critical);
+  font-weight: var(--weight-bold);
+}
