@@ -65,6 +65,10 @@ describe('nombres', () => {
     expect(plural(0, 'boîte')).toBe('0 boîte');
     expect(plural(3, 'boîte')).toBe('3 boîtes');
     expect(plural(2, 'œil', 'yeux')).toBe('2 yeux');
+    expect(plural(8, 'boîte')).toBe('8 boîtes');
+    expect(plural(1, 'boîte')).toBe('1 boîte');
+    expect(plural(5, 'pansements')).toBe('5 pansements');
+    expect(plural(1200, 'flacon')).toBe(`${formatNumber(1200)} flacons`);
   });
   it('affiche un compte à rebours lisible', () => {
     expect(formatCountdown(125)).toBe('2 min 05 s');

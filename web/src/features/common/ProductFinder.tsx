@@ -7,7 +7,7 @@ import { useApiQuery, useMutation } from '../../api/use-query.js';
 import { Banner } from '../../design/components/Banner.js';
 import { Button } from '../../design/components/Button.js';
 import { Field } from '../../design/components/Field.js';
-import { formatNumber } from '../../i18n/format.js';
+import { plural } from '../../i18n/format.js';
 import { CameraScanner, ScanField } from '../../scan/index.js';
 import styles from './common.module.css';
 import { useDebounced } from './helpers.js';
@@ -143,7 +143,7 @@ export function ProductFinder({
                 fullWidth
                 onClick={() => onPick({ id: p.id, name: p.name })}
               >
-                {`${p.name} (${formatNumber(p.totalQty)} ${p.stockUnit} en stock)`}
+                {`${p.name} (${plural(p.totalQty, p.stockUnit)} en stock)`}
               </Button>
             </li>
           ))}

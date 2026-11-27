@@ -16,7 +16,7 @@ import { LinkButton } from '../../design/components/LinkButton.js';
 import { StatusBadge } from '../../design/components/StatusBadge.js';
 import { productStateStatus } from '../../design/components/status.js';
 import { useToast } from '../../design/components/Toast.js';
-import { formatDate, formatDateTime, formatNumber } from '../../i18n/format.js';
+import { formatDate, formatDateTime, formatNumber, plural } from '../../i18n/format.js';
 import { useCurrentUser } from '../../session/session-context.js';
 import { useOffline } from '../../offline/OfflineProvider.js';
 import { OfflineProductSheet } from '../common/offline-views.js';
@@ -35,7 +35,7 @@ function Facts({ p }: { p: Detail }): ReactElement {
       <dt>Unité de stock</dt>
       <dd>{p.stockUnit}</dd>
       <dt>Conditionnement</dt>
-      <dd>{p.packSize > 1 ? `${p.packSize} ${p.stockUnit} par boîte` : 'Vendu à l’unité'}</dd>
+      <dd>{p.packSize > 1 ? `${plural(p.packSize, p.stockUnit)} par boîte` : 'Vendu à l’unité'}</dd>
       <dt>Seuil d’alerte</dt>
       <dd>{formatNumber(p.lowThreshold)}</dd>
       <dt>Quantité cible</dt>
@@ -139,7 +139,7 @@ export function ProductDetailPage(): ReactElement {
             </Banner>
           )}
           <p className={styles.total}>
-            Stock total : <strong>{formatNumber(p.totalQty)}</strong> {p.stockUnit}
+            Stock total : <strong>{plural(p.totalQty, p.stockUnit)}</strong>
           </p>
 
           <Card title="Stock par lot et emplacement">
@@ -164,7 +164,7 @@ export function ProductDetailPage(): ReactElement {
                   key: 'quantity',
                   header: 'Quantité',
                   align: 'end',
-                  render: (r) => `${formatNumber(r.quantity)} ${p.stockUnit}`,
+                  render: (r) => plural(r.quantity, p.stockUnit),
                 },
               ]}
               empty={

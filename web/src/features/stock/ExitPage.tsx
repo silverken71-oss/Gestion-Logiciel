@@ -304,7 +304,7 @@ export function ExitPage(): ReactElement {
                         key: 'quantity',
                         header: 'À sortir',
                         align: 'end',
-                        render: (r) => `${r.quantity} ${product.stockUnit}`,
+                        render: (r) => plural(r.quantity, product.stockUnit),
                       },
                     ]}
                   />
