@@ -10,7 +10,7 @@ import { Pagination } from '../../design/components/Pagination.js';
 import { Select } from '../../design/components/Select.js';
 import { StatusBadge } from '../../design/components/StatusBadge.js';
 import { expiryLabel } from '../../design/components/status.js';
-import { formatDate, formatNumber } from '../../i18n/format.js';
+import { formatDate, plural } from '../../i18n/format.js';
 import common from '../common/common.module.css';
 import { todayIso } from '../common/helpers.js';
 import { useCategories, useLocationOptions } from '../common/lookups.js';
@@ -124,7 +124,7 @@ export function LotsPage(): ReactElement {
                 key: 'quantity',
                 header: 'Quantité',
                 align: 'end',
-                render: (r) => `${formatNumber(r.quantity)} ${r.product.stockUnit}`,
+                render: (r) => plural(r.quantity, r.product.stockUnit),
               },
             ]}
             empty={

@@ -60,7 +60,7 @@ export function OrdersPage(): ReactElement {
                         key: 'totalQty',
                         header: 'En stock',
                         align: 'end',
-                        render: (l) => `${formatNumber(l.totalQty)} ${l.stockUnit}`,
+                        render: (l) => plural(l.totalQty, l.stockUnit),
                       },
                       {
                         key: 'lowThreshold',

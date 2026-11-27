@@ -14,7 +14,7 @@ import { Pagination } from '../../design/components/Pagination.js';
 import { Select } from '../../design/components/Select.js';
 import { StatusBadge } from '../../design/components/StatusBadge.js';
 import { productStateStatus } from '../../design/components/status.js';
-import { formatDate, formatNumber } from '../../i18n/format.js';
+import { formatDate, plural } from '../../i18n/format.js';
 import common from '../common/common.module.css';
 import { STATE_FILTER_LABELS, useCategories } from '../common/lookups.js';
 import { useOffline, useWriteGuard } from '../../offline/OfflineProvider.js';
@@ -151,7 +151,7 @@ export function ProductsPage(): ReactElement {
                 header: 'Stock',
                 align: 'end',
                 sortable: true,
-                render: (r) => `${formatNumber(r.totalQty)} ${r.stockUnit}`,
+                render: (r) => plural(r.totalQty, r.stockUnit),
               },
               {
                 key: 'state',

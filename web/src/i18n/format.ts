@@ -62,7 +62,11 @@ export function formatNumber(n: number): string {
 }
 
 /** `plural(3, 'boîte')` → `3 boîtes` ; forme plurielle explicite possible. */
-export function plural(n: number, singular: string, pluralForm = `${singular}s`): string {
+export function plural(
+  n: number,
+  singular: string,
+  pluralForm = /[sxz]$/i.test(singular) ? singular : `${singular}s`,
+): string {
   return `${formatNumber(n)} ${Math.abs(n) >= 2 ? pluralForm : singular}`;
 }
 

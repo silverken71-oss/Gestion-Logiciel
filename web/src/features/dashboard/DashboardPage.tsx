@@ -235,8 +235,8 @@ export function DashboardPage(): ReactElement {
                         </Link>
                         <br />
                         <span className="text-muted">
-                          Lot {l.lot.lotNumber || '—'} · {l.location.name} · {l.quantity}{' '}
-                          {l.product.stockUnit} · {formatDate(l.lot.expiryDate)}
+                          Lot {l.lot.lotNumber || '—'} · {l.location.name} ·{' '}
+                          {plural(l.quantity, l.product.stockUnit)} · {formatDate(l.lot.expiryDate)}
                         </span>
                       </span>
                       <StatusBadge

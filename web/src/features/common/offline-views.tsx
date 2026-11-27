@@ -9,7 +9,7 @@ import { EmptyState } from '../../design/components/EmptyState.js';
 import { Field } from '../../design/components/Field.js';
 import { StatusBadge } from '../../design/components/StatusBadge.js';
 import { alertTypeStatus, severityStatus } from '../../design/components/status.js';
-import { formatDate, formatNumber } from '../../i18n/format.js';
+import { formatDate, formatNumber, plural } from '../../i18n/format.js';
 import type { LocalLookup, ProductSummary } from '../../offline/local-lookup.js';
 import { ScanField } from '../../scan/index.js';
 import common from './common.module.css';
@@ -48,8 +48,8 @@ export function OfflineProducts({ lookup }: { lookup: LocalLookup }): ReactEleme
         {scanned && (
           <p>
             <Link to={`/produits/${scanned.product.id}`}>
-              Code lu : {scanned.product.name} ({scanned.usableQuantity} {scanned.product.stockUnit}
-              )
+              Code lu : {scanned.product.name} (
+              {plural(scanned.usableQuantity, scanned.product.stockUnit)})
             </Link>
           </p>
         )}
@@ -77,7 +77,7 @@ export function OfflineProducts({ lookup }: { lookup: LocalLookup }): ReactEleme
             key: 'qty',
             header: 'Stock utilisable',
             align: 'end',
-            render: (r) => `${formatNumber(r.usableQuantity)} ${r.product.stockUnit}`,
+            render: (r) => plural(r.usableQuantity, r.product.stockUnit),
           },
           {
             key: 'state',
@@ -128,7 +128,7 @@ export function OfflineProductSheet({
         {s.product.narcotic && <StatusBadge status="narcotic" size="lg" />}
       </p>
       <p>
-        Stock utilisable : <strong>{formatNumber(s.usableQuantity)}</strong> {s.product.stockUnit}
+        Stock utilisable : <strong>{plural(s.usableQuantity, s.product.stockUnit)}</strong>
         {s.expiredQuantity > 0 && ` (dont ${formatNumber(s.expiredQuantity)} périmé(s) à part)`}
       </p>
       <Card title="Lots en stock">
