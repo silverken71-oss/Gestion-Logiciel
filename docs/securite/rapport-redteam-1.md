@@ -20,7 +20,7 @@
 | ID | Gravité | Titre |
 |----|---------|-------|
 | RT-01 | MOYENNE | Restauration : le schéma de la base restaurée n'est pas validé (triggers/vues arbitraires, chaîne d'audit reforgée) |
-| RT-02 | MOYENNE | HTTP en clair sur le LAN tant que WP10 (TLS) n'est pas livré |
+| RT-02 | MOYENNE | HTTP en clair sur le LAN tant que WP10 (TLS) n'est pas livré — **corrigé** |
 | RT-03 | BASSE | `GET /exports/:report` écrit en base (audit) : écart au principe « aucun GET ne modifie l'état » |
 | RT-04 | BASSE | `backup.externalDir` : écriture de fichiers par le process serveur hors du répertoire de données |
 | RT-05 | BASSE | Anonymisation RGPD : collision possible sur l'identifiant `ancien-<id>` |
@@ -70,7 +70,7 @@ migrations, tous satisfaits par une base forgée cohérente.
 
 ---
 
-## RT-02 — HTTP en clair sur le LAN avant WP10 (MOYENNE)
+## RT-02 — HTTP en clair sur le LAN avant WP10 (MOYENNE) — CORRIGÉ (voir « Corrections »)
 
 **Fichier** : `server/src/main.ts:10-13` (TODO WP10 : HTTPS non livré) ; cookie de session
 `server/src/http/session.ts:49-55` (`Secure` toujours positionné, mais service en HTTP).
@@ -248,11 +248,12 @@ garantir que l'anonymisation aboutit toujours.
 ## Corrections
 
 Chaque correctif est accompagné d'un test de régression qui échoue sur le code antérieur et passe
-après correction. RT-02 (TLS) est traité dans un lot séparé (WP10).
+après correction. RT-02 (TLS) a été traité par le lot WP10.
 
 | ID | Commit | Correctif | Test(s) de régression |
 |----|--------|-----------|-----------------------|
 | RT-01 | `5b66947` | Restauration refusée si `schema_migrations` ≠ versions `1..v` aux sommes connues (`SCHEMA_MIGRATIONS`) ou si `sqlite_schema` normalisé diffère du schéma canonique obtenu en appliquant les migrations sur une base vierge en mémoire (`SCHEMA_MISMATCH` : table, vue, index ou trigger ajouté, retiré ou modifié). Rupture d'audit déclarée → `AUDIT_VERIFIED {ok:false, context:'restore'}` dans la nouvelle base. `BACKUP_RESTORED` consigne l'empreinte du `.gsbak`, de la base et du schéma, l'auteur et la tête de chaîne remplacée. Clé maîtresse transportée : évaluée dans l'[ADR 0071](../adr/0071-restauration-schema-cle-maitresse.md) (risque résiduel accepté, documenté). | `server/test/backup/backup.test.ts` : « RT-01 : refuse une base au schéma non canonique (…) » (7 cas), « RT-01 : rupture d'audit déclarée… », « RT-01 : la restauration consigne empreinte… » ; `server/test/db/schema-fingerprint.test.ts` |
+| RT-02 | `0a1f934`, `7cc41e9` | HTTPS 8443 avec CA locale à contraintes de nom (NameConstraints critique, clé chiffrée 0600) et certificat serveur renouvelé à chaud ; HTTP 8080 ne sert l'application qu'à une source ET un `Host` de boucle locale, sinon uniquement `/ca.crt`, la page d'installation du certificat et une redirection 308 vers HTTPS (autres méthodes : 405) ; gardes d'IP/hôte avant tout (pas de redirection ouverte) ; garde d'hôte alignée sur les noms du certificat. Voir [ADR 0002](../adr/0002-tls-ca-locale.md). | `server/test/tls/https-server.test.ts` (HTTPS valide avec la CA, refus sans CA, HSTS, aucune API en clair hors localhost, 405 en POST, 421 hôte inconnu, renouvellement sur changement d'IP + audit), `server/test/tls/name-constraints.test.ts` (OpenSSL refuse un site Internet / IP publique signé par la CA), `server/test/tls/ca.test.ts` |
 | RT-03 | `301d607` | Exception documentée (§5.4) plutôt que bascule en POST : marqueur de contrat `tracedRead: true` (export, téléchargement de sauvegarde, vérification d'audit, contrôle d'intégrité), refusé hors GET au démarrage ; toute autre route GET qui écrit en base fait échouer la CI. Front inchangé. | `server/test/security/get-routes-state.test.ts` |
 | RT-04 | `28dea54` | `externalDir` : chemin absolu normalisé, existant, dossier, sans lien symbolique (`realpath` identique), hors dossiers système POSIX/Windows, ni dans ni au-dessus du répertoire de données, inscriptible ; revérifié à chaque copie/liste/téléchargement ; noms `gs-*.gsbak` uniquement ; refus audités (`BACKUP_FAILED`, `stage: settings` / `external`). | `server/test/backup/backup.test.ts` : describe « RT-04 : dossier de copie externe restreint et audité » |
 | RT-05 | `982cde0` | Identifiant d'anonymisation `#ancien-<id>` : `#` interdit dans les identifiants saisis, aucune préemption possible ; unicité garantie par l'`id`. | `server/test/auth/users.test.ts` : « RT-05 : anonymisation sans collision possible… » |
