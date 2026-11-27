@@ -44,8 +44,13 @@ export function bundleOptions({ version, outfile, importMetaUrl }) {
     platform: 'node',
     format: 'cjs',
     target: 'node22',
+    // Dans l'exécutable, `import.meta.url` vaut l'URL du binaire lui-même, calculée à l'exécution :
+    // une URL fixe (`file:///…`) n'est pas un chemin absolu valide sous Windows (pas de lecteur).
+    banner: {
+      js: "var __gsImportMetaUrl = require('node:url').pathToFileURL(process.execPath).href;",
+    },
     define: {
-      'import.meta.url': JSON.stringify(importMetaUrl ?? 'file:///gestion-stock-sea/main.js'),
+      'import.meta.url': importMetaUrl ? JSON.stringify(importMetaUrl) : '__gsImportMetaUrl',
       'process.env.GS_APP_VERSION': JSON.stringify(version),
     },
     plugins: [embedDataFiles],

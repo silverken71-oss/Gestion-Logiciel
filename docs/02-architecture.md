@@ -61,7 +61,7 @@ Dépendances de production (liste fermée, tout ajout = ADR) :
 | Linux x64/arm64 (bonus) | SEA | archive + `install.sh` (utilisateur système, unité systemd) ; `.deb` plus tard | systemd `gestion-stock.service` (durci : `ProtectSystem=strict`, `NoNewPrivileges`, `ReadWritePaths=/var/lib/gestion-stock`) | `/var/lib/gestion-stock` |
 | Docker (option) | image distroless Node 24, non-root, rootfs lecture seule | `docker compose up -d` | `restart: unless-stopped` | volume `/data` |
 
-- Construction : CI matricielle sur runners natifs (`windows-latest`, `macos-13` Intel, `macos-15` arm64, `ubuntu-latest`) ; `build-sea.mjs` emballe le serveur (esbuild, un fichier), la SPA compilée, le WASM zxing et les polices comme **assets SEA** (`node:sea.getAsset`) ; les tests d'intégration tournent sur les 3 OS.
+- Construction : CI matricielle sur runners natifs (`windows-latest`, `macos-15-intel` Intel, `macos-15` arm64, `ubuntu-latest`) ; `build-sea.mjs` emballe le serveur (esbuild, un fichier), la SPA compilée, le WASM zxing et les polices comme **assets SEA** (`node:sea.getAsset`) ; les tests d'intégration tournent sur les 3 OS.
 - Le sidecar `gs-remote` (Go, compilé pour les 4 cibles, signé comme l'exécutable principal) est installé à côté de `gestion-stock` mais ne s'exécute que si l'admin active l'accès distant (§10).
 - Zéro natif : script CI `check-no-native.mjs` échoue si une dépendance de production contient `binding.gyp`, `*.node` ou un script `install`. Toutes les dépendances retenues sont du JavaScript pur.
 - Différences OS confinées à `config.ts` (chemins) et `crypto/keystore.ts` (droits fichiers : `chmod 0600` POSIX ; ACL posées par l'installateur Windows). Fins de ligne, séparateurs de chemin et casse des noms de fichiers testés.
