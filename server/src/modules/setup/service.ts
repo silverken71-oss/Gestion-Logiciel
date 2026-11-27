@@ -30,8 +30,20 @@ import {
   type UserRow,
 } from '../users/repo.js';
 
-/** Prépare (hors transaction) puis applique (dans la transaction) les clés de sauvegarde. */
-export type BackupKeyInitializer = (recoveryCode: string) => Promise<(tx: Tx) => void>;
+/**
+ * Prépare (hors transaction : scrypt est asynchrone) le matériel de récupération des sauvegardes,
+ * puis l'applique dans la transaction de l'installation. Branchement WP7 prévu :
+ *   setBackupKeyInitializer(app, async () => {
+ *     const m = await prepareRecoveryMaterial();
+ *     return { recoveryCode: m.recoveryCode,
+ *              apply: (tx, userId, now) => storeRecoveryMaterial(tx, keystore, m, now, userId) };
+ *   });
+ */
+export interface PreparedBackupKeys {
+  recoveryCode: string;
+  apply: (tx: Tx, adminUserId: number, now: Date) => void;
+}
+export type BackupKeyInitializer = () => Promise<PreparedBackupKeys>;
 
 const BACKUP_INIT = Symbol('gs.backupKeyInitializer');
 
@@ -98,9 +110,10 @@ export function createSetupService(app: FastifyInstance, deps: AppDeps, rt: Auth
       );
 
       const hash = await rt.hasher.hash(input.admin.password);
-      const code = recoveryCode();
       const init = getBackupKeyInitializer(app);
-      const applyBackupKeys = init ? await init(code) : undefined;
+      const prepared = init ? await init() : undefined;
+      // Sans WP7, un code est tout de même généré (format contractuel), sans clés associées.
+      const code = prepared?.recoveryCode ?? recoveryCode();
 
       const result = withTx((tx) => {
         if (countUsers(tx) > 0) throw AppError.of('SETUP_ALREADY_DONE');
@@ -124,7 +137,7 @@ export function createSetupService(app: FastifyInstance, deps: AppDeps, rt: Auth
             locations.push(loc.name);
           }
         }
-        applyBackupKeys?.(tx);
+        prepared?.apply(tx, userId, clock.now());
         const session = rt.sessions.create(tx, userId, meta);
         const actor = { userId, role: 'admin' as const, sessionId: session.tokenHash };
         audit.record(tx, actor, {
@@ -135,7 +148,7 @@ export function createSetupService(app: FastifyInstance, deps: AppDeps, rt: Auth
             cabinetName: input.cabinetName,
             timezone: tz.data,
             defaultLocations: locations,
-            backupKeysInitialized: applyBackupKeys !== undefined,
+            backupKeysInitialized: prepared !== undefined,
             viaSetupToken: !(channel === 'local' && isLoopback(meta.ip)),
           },
           ip: meta.ip,
