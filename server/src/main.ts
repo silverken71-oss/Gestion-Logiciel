@@ -8,14 +8,14 @@
  * Les tests d'intégration l'appellent directement ; `main()` ajoute les signaux et la console.
  *
  * TODO(WP10) : HTTPS (CA locale + certificat serveur, port 8443), redirection HTTP → HTTPS sur 8080,
- * page de téléchargement de la CA, service de la SPA statique, fournisseur d'empreinte CA
+ * page de téléchargement de la CA, fournisseur d'empreinte CA
  * (`setSystemInfoProvider`) et job `cert-check`. Tant que ce lot n'est pas livré, le serveur parle
  * HTTP clair : ne l'exposer que sur 127.0.0.1 (défaut) ou un LAN de confiance (`--lan`).
  */
 import { mkdirSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
 import { buildApp } from './app.js';
 import { DB_FILE, runCli } from './cli.js';
@@ -52,6 +52,8 @@ export interface StartOptions {
   auth?: AuthOptions;
   /** Adresses publiques détectées (défaut : interfaces de la machine). */
   publicAddresses?: () => string[];
+  /** Dossier de la SPA compilée (défaut : web/dist du dépôt). */
+  webDir?: string;
   /** Intervalle du planificateur (tests). */
   schedulerIntervalMs?: number;
 }
@@ -65,6 +67,11 @@ export interface RunningServer {
   setupToken: string | null;
   scheduler: Scheduler;
   stop(): Promise<void>;
+}
+
+/** web/dist à côté de server/ (même profondeur depuis src/ ou dist/). */
+function defaultWebDir(): string {
+  return resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'dist');
 }
 
 /** URLs HTTP affichées / citées dans les e-mails. */
@@ -147,6 +154,7 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
       dataDir,
       clock,
       channel: 'local',
+      staticDir: options.webDir ?? defaultWebDir(),
       ...(options.logger === undefined ? {} : { logger: options.logger }),
       ...(config.port > 0 ? { baseUrl: lanUrls(config, config.port)[0] ?? undefined } : {}),
       auth: {
