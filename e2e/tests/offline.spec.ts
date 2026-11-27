@@ -9,7 +9,7 @@ import { expect, test, type ConsoleMessage } from '@playwright/test';
 /**
  * Mode hors ligne de bout en bout (CSP Trusted Types incluse) : installation, connexion, service
  * worker actif, puis arrêt du serveur et rechargement. Prérequis : `npm run build` (web/dist).
- * Le serveur est lancé par le test (HTTP sur localhost = contexte sécurisé), données temporaires.
+ * Le serveur est lancé par le test (HTTP sur la boucle locale, autorisé par WP10 = contexte sécurisé ; HTTPS sur un port libre), données temporaires.
  */
 const SERVER_DIR = fileURLToPath(new URL('../../server', import.meta.url));
 const PASSWORD = 'Un-mot-de-passe-solide-2026!';
@@ -34,13 +34,19 @@ interface RunningServer {
 
 async function startServer(): Promise<RunningServer> {
   const port = await freePort();
+  const httpsPort = await freePort();
   const dataDir = mkdtempSync(join(tmpdir(), 'gs-e2e-'));
   const child = spawn(
     process.execPath,
     ['--experimental-transform-types', '--import', './scripts/register-ts.js', 'src/main.ts'],
     {
       cwd: SERVER_DIR,
-      env: { ...process.env, GS_DATA_DIR: dataDir, GS_PORT: String(port) },
+      env: {
+        ...process.env,
+        GS_DATA_DIR: dataDir,
+        GS_PORT: String(port),
+        GS_HTTPS_PORT: String(httpsPort),
+      },
     },
   );
   let out = '';

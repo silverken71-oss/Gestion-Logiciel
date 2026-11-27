@@ -5,6 +5,7 @@
 import type { FastifyError, FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { AppError } from '../errors.js';
+import { getStaticSite, isApiPath, sendStaticFile } from './static.js';
 
 /** Convertit une erreur zod en `fields` (premier message par champ). */
 export function zodFields(error: z.ZodError): Record<string, string> {
@@ -58,7 +59,15 @@ export function installErrorHandlers(app: FastifyInstance): void {
       .send(appError.toBody());
   });
 
-  app.setNotFoundHandler((_request, reply) => {
+  app.setNotFoundHandler((request, reply) => {
+    if (request.method === 'GET' || request.method === 'HEAD') {
+      const pathname = request.url.split('?', 1)[0] ?? '/';
+      const file = isApiPath(pathname) ? null : getStaticSite(app)?.(pathname);
+      if (file) {
+        sendStaticFile(request, reply, file);
+        return;
+      }
+    }
     void reply
       .code(404)
       .type('application/json; charset=utf-8')

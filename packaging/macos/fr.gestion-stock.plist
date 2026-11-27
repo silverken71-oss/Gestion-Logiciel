@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- LaunchDaemon « Gestion des stocks » : démarre avec le Mac (même sans session ouverte),
+     relancé automatiquement en cas d'arrêt. Installé dans /Library/LaunchDaemons/. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>fr.gestion-stock</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/gestion-stock/gestion-stock</string>
+    <string>start</string>
+    <string>--lan</string>
+    <string>--data-dir</string>
+    <string>/Library/Application Support/GestionStock</string>
+  </array>
+  <key>UserName</key>
+  <string>_gestionstock</string>
+  <key>GroupName</key>
+  <string>_gestionstock</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>WorkingDirectory</key>
+  <string>/usr/local/gestion-stock</string>
+  <key>StandardOutPath</key>
+  <string>/var/log/gestion-stock.log</string>
+  <key>StandardErrorPath</key>
+  <string>/var/log/gestion-stock.log</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+</dict>
+</plist>

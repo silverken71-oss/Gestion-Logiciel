@@ -35,6 +35,8 @@ jobs:
           cache: npm
       # .npmrc impose ignore-scripts=true ; le lockfile fait foi.
       - run: npm ci --ignore-scripts
+      - name: Zéro natif (dépendances de production sans binding.gyp, *.node ni script d'installation)
+        run: npm run check:no-native
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test

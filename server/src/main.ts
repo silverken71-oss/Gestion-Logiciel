@@ -7,15 +7,15 @@
  * vérification de mot de passe), planificateur (alertes, e-mail, sauvegarde auto, ménage) → écoute.
  * Les tests d'intégration l'appellent directement ; `main()` ajoute les signaux et la console.
  *
- * TODO(WP10) : HTTPS (CA locale + certificat serveur, port 8443), redirection HTTP → HTTPS sur 8080,
- * page de téléchargement de la CA, fournisseur d'empreinte CA
- * (`setSystemInfoProvider`) et job `cert-check`. Tant que ce lot n'est pas livré, le serveur parle
- * HTTP clair : ne l'exposer que sur 127.0.0.1 (défaut) ou un LAN de confiance (`--lan`).
+ * TLS (WP10, §5.9) : HTTPS sur 8443 (CA locale à contraintes de nom + certificat serveur renouvelé
+ * automatiquement, job `cert-check`) ; HTTP sur 8080 limité à la boucle locale (application), à la
+ * page de téléchargement de la CA et à la redirection vers HTTPS (`tls/plain-http.ts`).
  */
 import { mkdirSync } from 'node:fs';
-import { networkInterfaces } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
+import type { Server as TlsServer } from 'node:tls';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
 import { buildApp } from './app.js';
 import { DB_FILE, runCli } from './cli.js';
@@ -24,8 +24,10 @@ import { loadOrCreateKeystore } from './crypto/keystore.js';
 import { openDatabase } from './db/connection.js';
 import { loadMigrations, migrate } from './db/migrate.js';
 import { createReader } from './db/tx.js';
-import { isPrivateAddress, publicInterfaceAddresses } from './http/ip-guard.js';
+import { createHostMatcher, type AllowedHosts } from './http/host-guard.js';
+import { publicInterfaceAddresses } from './http/ip-guard.js';
 import { getAuthRuntime, type AuthOptions } from './http/security.js';
+import { combineSites, createStaticSite, loadStaticDir } from './http/static.js';
 import { startAlertJobs, type JobDef, type Scheduler } from './jobs/index.js';
 import { runAutoBackup } from './jobs/auto-backup.js';
 import { preMigrationBackupHook } from './modules/backup/migration-hook.js';
@@ -37,6 +39,16 @@ import { createFileSetupTokenStore } from './modules/setup/setup-token.js';
 import { setSystemInfoProvider } from './modules/system/service.js';
 import { appVersion } from './modules/system/version.js';
 import { countUsers } from './modules/users/repo.js';
+import { listAssets, readAsset } from './runtime/assets.js';
+import {
+  certificateNames,
+  hostList,
+  lanHttpsUrls,
+  withExtraNames,
+  type CertNames,
+} from './tls/lan-addresses.js';
+import { createPlainHttpHandler } from './tls/plain-http.js';
+import { createTlsRuntime, type TlsRuntime } from './tls/runtime.js';
 import { systemClock, type Clock } from './types.js';
 
 const HOUSEKEEPING_JOB = 'housekeeping' as const;
@@ -54,14 +66,19 @@ export interface StartOptions {
   publicAddresses?: () => string[];
   /** Dossier de la SPA compilée (défaut : web/dist du dépôt). */
   webDir?: string;
+  /** Noms et adresses du certificat (défaut : machine réelle ; tests). */
+  tlsNames?: () => CertNames;
   /** Intervalle du planificateur (tests). */
   schedulerIntervalMs?: number;
 }
 
 export interface RunningServer {
   app: FastifyInstance;
-  /** URL d'écoute effective (port réel si 0 demandé). */
+  /** URL HTTP de la boucle locale (port réel si 0 demandé) : application complète sur ce PC. */
   url: string;
+  /** URL HTTPS de la boucle locale (certificat de la CA locale). */
+  httpsUrl: string;
+  tls: TlsRuntime;
   dataDir: string;
   /** Jeton d'installation tant qu'aucun compte n'existe, sinon `null`. */
   setupToken: string | null;
@@ -69,23 +86,64 @@ export interface RunningServer {
   stop(): Promise<void>;
 }
 
-/** web/dist à côté de server/ (même profondeur depuis src/ ou dist/). */
-function defaultWebDir(): string {
-  return resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'dist');
+/** URLs affichées / citées dans les e-mails : HTTPS sur le LAN, sinon HTTP de la boucle locale. */
+function serverUrls(config: ServerConfig, httpPort: number, httpsPort: number): string[] {
+  if (!config.lan) return [`http://127.0.0.1:${httpPort}`];
+  const urls = lanHttpsUrls(httpsPort);
+  return urls.length > 0 ? urls : [`https://localhost:${httpsPort}`];
 }
 
-/** URLs HTTP affichées / citées dans les e-mails. */
-function lanUrls(config: ServerConfig, port: number): string[] {
-  if (!config.lan) return [`http://127.0.0.1:${port}`];
-  const urls: string[] = [];
-  for (const list of Object.values(networkInterfaces())) {
-    for (const a of list ?? []) {
-      if (a.family === 'IPv4' && !a.internal && isPrivateAddress(a.address)) {
-        urls.push(`http://${a.address}:${port}`);
-      }
-    }
-  }
-  return urls.sort();
+/** SPA compilée (`web/dist` ou assets SEA) en table mémoire ; vide si non construite. */
+function loadWebFiles(): Map<string, Buffer> {
+  const files = new Map<string, Buffer>();
+  for (const name of listAssets('web/')) files.set(name.slice('web/'.length), readAsset(name));
+  return files;
+}
+
+/** SPA d'un dossier explicite (`webDir`), sinon celle embarquée (assets SEA ou `web/dist`). */
+function webFiles(webDir: string | undefined): ReadonlyMap<string, Buffer> {
+  if (webDir === undefined) return loadWebFiles();
+  return loadStaticDir(webDir) ?? new Map<string, Buffer>();
+}
+
+/** Contrôle du certificat : renouvelé si les adresses changent ou à J-30 (§5.9). */
+function certCheckJobDef(app: FastifyInstance, tls: TlsRuntime): JobDef {
+  return {
+    name: 'cert-check',
+    schedule: { kind: 'tick' },
+    async run() {
+      const renewed = await tls.refresh();
+      if (!renewed) return 'IGNORE';
+      recordCertRenewed(app, renewed.reason, renewed.notAfter, renewed.names.ips);
+      return 'OK';
+    },
+  };
+}
+
+function recordCertRenewed(
+  app: FastifyInstance,
+  reason: string,
+  notAfter: Date,
+  ips: readonly string[],
+): void {
+  app.deps.withTx((tx) =>
+    app.deps.audit.record(tx, null, {
+      action: 'CERT_RENEWED',
+      entityType: 'system',
+      data: { reason, notAfter: notAfter.toISOString(), ips: ips.slice(0, 10) },
+    }),
+  );
+}
+
+function listen(server: HttpServer, host: string, port: number): Promise<number> {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => {
+      server.off('error', reject);
+      const address = server.address();
+      resolve(typeof address === 'object' && address ? address.port : port);
+    });
+  });
 }
 
 /** Sauvegarde automatique : le planificateur l'appelle à chaque tick, elle gère son propre état. */
@@ -148,21 +206,41 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
     const setupToken = needsSetup ? tokenStore.ensure() : null;
     if (!needsSetup) tokenStore.consume(); // reliquat d'une installation déjà faite
 
+    const tls = await createTlsRuntime({
+      dataDir,
+      keystore,
+      now: () => clock.now(),
+      names: () => withExtraNames((options.tlsNames ?? certificateNames)(), config.extraNames),
+      ...(config.tlsCert && config.tlsKey
+        ? { custom: { certFile: config.tlsCert, keyFile: config.tlsKey } }
+        : {}),
+    });
+    // Garde d'hôte : les noms du certificat, réévalués à chaque requête (changement d'IP).
+    const allowedHosts: AllowedHosts = () => hostList(tls.wantedNames());
+
     const app = await buildApp({
       db,
       keystore,
       dataDir,
       clock,
       channel: 'local',
-      staticDir: options.webDir ?? defaultWebDir(),
+      https: tls.httpsOptions(),
+      staticSite: combineSites(tls.caSite(), createStaticSite(webFiles(options.webDir))),
       ...(options.logger === undefined ? {} : { logger: options.logger }),
-      ...(config.port > 0 ? { baseUrl: lanUrls(config, config.port)[0] ?? undefined } : {}),
+      ...(config.port > 0
+        ? { baseUrl: serverUrls(config, config.port, config.httpsPort)[0] ?? undefined }
+        : {}),
       auth: {
+        allowedHosts,
         ...options.auth,
         allowPublic: config.allowPublic,
         setupTokenStore: tokenStore,
       },
     });
+    tls.attach(app.server as unknown as TlsServer);
+    if (tls.startupRenewal() !== null && tls.startupRenewal() !== 'CREATED') {
+      recordCertRenewed(app, tls.startupRenewal()!, tls.notAfter(), tls.wantedNames().ips);
+    }
 
     // WP7 ↔ WP1 : clés de sauvegarde générées à l'installation, mot de passe vérifié par le hacheur.
     setBackupKeyInitializer(app, async () => {
@@ -193,18 +271,40 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
       );
     }
 
-    await app.listen({ host: config.host, port: config.port });
-    const address = app.server.address();
-    const port = typeof address === 'object' && address ? address.port : config.port;
-    const urls = lanUrls(config, port);
+    await app.listen({ host: config.host, port: config.httpsPort });
+    const httpsAddress = app.server.address();
+    const httpsPort =
+      typeof httpsAddress === 'object' && httpsAddress ? httpsAddress.port : config.httpsPort;
+
+    // HTTP : application sur localhost seulement ; sinon page de la CA + redirection vers HTTPS.
+    const httpServer = createHttpServer(
+      createPlainHttpHandler({
+        app,
+        hostAllowed: createHostMatcher(allowedHosts),
+        httpsPort: () => httpsPort,
+        caSite: tls.caSite(),
+        allowPublic: config.allowPublic,
+      }),
+    );
+    httpServer.requestTimeout = 30_000;
+    httpServer.headersTimeout = 10_000;
+    let port: number;
+    try {
+      port = await listen(httpServer, config.host, config.port);
+    } catch (err) {
+      await app.close();
+      throw err;
+    }
+    const urls = serverUrls(config, port, httpsPort);
     setSystemInfoProvider(app.deps, {
-      lanUrls: () => urls,
+      lanUrls: () => (config.lan ? lanHttpsUrls(httpsPort) : urls),
+      caFingerprintSha256: () => tls.caFingerprint(),
       publicExposureWarning: () => exposureWarning,
     });
 
     const scheduler = startAlertJobs(
       app.deps,
-      [autoBackupJobDef(app), housekeepingJobDef(app)],
+      [autoBackupJobDef(app), housekeepingJobDef(app), certCheckJobDef(app, tls)],
       (job, error) => app.log.error({ job, err: error }, 'Échec du job planifié'),
     );
 
@@ -213,6 +313,8 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
       (stopping ??= (async () => {
         scheduler.stop();
         try {
+          httpServer.close();
+          httpServer.closeAllConnections();
           await app.close();
         } finally {
           db.close();
@@ -221,12 +323,32 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
 
     log(`Gestion des stocks ${appVersion()} — données : ${dataDir}`);
     for (const u of urls) log(`Adresse : ${u}`);
+    log(`Sur ce PC : http://localhost:${port}`);
+    const caFingerprint = tls.caFingerprint();
+    if (caFingerprint) {
+      if (tls.caCreated()) log('Autorité de certification locale créée (première utilisation).');
+      log(`Empreinte du certificat de la CA (SHA-256) : ${caFingerprint}`);
+      if (config.lan) {
+        log(
+          `Installer le certificat sur chaque poste : http://<adresse-du-PC>:${port}/certificat.html`,
+        );
+      }
+    }
     if (setupToken) {
       log('Première installation : ouvrez l’adresse ci-dessus et saisissez ce jeton si demandé.');
       log(`Jeton d’installation : ${setupToken}`);
       log('(à nouveau : gestion-stock print-setup-token)');
     }
-    return { app, url: `http://127.0.0.1:${port}`, dataDir, setupToken, scheduler, stop };
+    return {
+      app,
+      url: `http://127.0.0.1:${port}`,
+      httpsUrl: `https://localhost:${httpsPort}`,
+      tls,
+      dataDir,
+      setupToken,
+      scheduler,
+      stop,
+    };
   } catch (err) {
     db.close();
     throw err;
@@ -283,7 +405,9 @@ export async function main(argv: readonly string[], env: NodeJS.ProcessEnv): Pro
   });
 }
 
-/* c8 ignore next 4 */
+/* c8 ignore next 5 */
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = await main(process.argv.slice(2), process.env);
+  void main(process.argv.slice(2), process.env).then((code) => {
+    process.exitCode = code;
+  });
 }
