@@ -233,7 +233,8 @@ export function createProductsService(deps: AppDeps) {
         where.push(`((${likes.length ? likes.join(' AND ') : '1'}) OR ${barcodeMatch})`);
       }
       const whereSql = where.length ? ` WHERE ${where.join(' AND ')}` : '';
-      const sortCol = SORTS[query.sort?.key ?? 'name'] as string;
+      const sortKey = query.sort?.key ?? 'name';
+      const sortCol = Object.hasOwn(SORTS, sortKey) ? (SORTS[sortKey] as string) : 'q.name_search';
       const dir = query.sort?.desc ? 'DESC' : 'ASC';
       // Fragments issus de listes blanches ; toutes les valeurs sont des paramètres nommés.
       const countSql = `SELECT COUNT(*) AS n FROM (${BASE_SQL}${whereSql}) c`;
