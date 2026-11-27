@@ -80,7 +80,13 @@ afterAll(() => {
 
 describe('NameConstraints appliquées par OpenSSL', () => {
   it('accepte le certificat serveur du cabinet (localhost, 127.0.0.1)', async () => {
-    const s = await ensureServerCert(dir, ca, certificateNames({ hostname: 'cabinet-pc' }), NOW);
+    const s = await ensureServerCert(
+      dir,
+      ca,
+      certificateNames({ hostname: 'cabinet-pc' }),
+      NOW,
+      Keystore.random(),
+    );
     const port = await listen({ cert: s.certPem, key: s.keyPem });
     expect(await handshake(port, 'localhost')).toBeNull();
     expect(await handshake(port, 'cabinet-pc.local')).toBeNull();

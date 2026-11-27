@@ -1,5 +1,5 @@
 import { X509Certificate } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -78,7 +78,7 @@ describe('certificat serveur', () => {
 
   it('couvre noms et IP du cabinet, 397 jours, signé par la CA', async () => {
     const ca = await ensureCa(dir, keystore, NOW, 'cabinet-pc');
-    const s = await ensureServerCert(dir, ca, names, NOW);
+    const s = await ensureServerCert(dir, ca, names, NOW, keystore);
     expect(s.renewed).toBe('CREATED');
     const c = new X509Certificate(s.certPem);
     expect(c.subjectAltName).toContain('DNS:cabinet-pc.local');
@@ -93,12 +93,12 @@ describe('certificat serveur', () => {
 
   it('est conservé tant que rien ne change, renouvelé quand les IP changent', async () => {
     const ca = await ensureCa(dir, keystore, NOW, 'cabinet-pc');
-    const first = await ensureServerCert(dir, ca, names, NOW);
-    const same = await ensureServerCert(dir, ca, names, NOW);
+    const first = await ensureServerCert(dir, ca, names, NOW, keystore);
+    const same = await ensureServerCert(dir, ca, names, NOW, keystore);
     expect(same.renewed).toBeNull();
     expect(same.certPem).toBe(first.certPem);
     const moved = certificateNames({ hostname: 'Cabinet-PC', interfaces: ifaces('10.0.0.7') });
-    const next = await ensureServerCert(dir, ca, moved, NOW);
+    const next = await ensureServerCert(dir, ca, moved, NOW, keystore);
     expect(next.renewed).toBe('NAMES_CHANGED');
     expect(new X509Certificate(next.certPem).subjectAltName).toContain('10.0.0.7');
     // La CA n'a pas changé : aucun besoin de la réinstaller sur les postes.
@@ -107,27 +107,60 @@ describe('certificat serveur', () => {
 
   it('est renouvelé à moins de 30 jours de l’expiration', async () => {
     const ca = await ensureCa(dir, keystore, NOW, 'cabinet-pc');
-    await ensureServerCert(dir, ca, names, NOW);
+    await ensureServerCert(dir, ca, names, NOW, keystore);
     expect(
-      (await ensureServerCert(dir, ca, names, new Date(NOW.getTime() + 360 * DAY))).renewed,
+      (await ensureServerCert(dir, ca, names, new Date(NOW.getTime() + 360 * DAY), keystore))
+        .renewed,
     ).toBeNull();
     expect(
-      (await ensureServerCert(dir, ca, names, new Date(NOW.getTime() + 380 * DAY))).renewed,
+      (await ensureServerCert(dir, ca, names, new Date(NOW.getTime() + 380 * DAY), keystore))
+        .renewed,
     ).toBe('EXPIRING');
   });
 
   it('est régénéré s’il est illisible ou signé par une autre CA', async () => {
     const ca = await ensureCa(dir, keystore, NOW, 'cabinet-pc');
-    await ensureServerCert(dir, ca, names, NOW);
+    await ensureServerCert(dir, ca, names, NOW, keystore);
     writeFileSync(join(dir, 'tls', 'server.crt'), 'n’importe quoi');
-    expect((await ensureServerCert(dir, ca, names, NOW)).renewed).toBe('INVALID');
+    expect((await ensureServerCert(dir, ca, names, NOW, keystore)).renewed).toBe('INVALID');
     const other = await ensureCa(mkdtempSync(join(tmpdir(), 'gs-tls2-')), keystore, NOW, 'x');
-    expect((await ensureServerCert(dir, other, names, NOW)).renewed).toBe('CA_CHANGED');
+    expect((await ensureServerCert(dir, other, names, NOW, keystore)).renewed).toBe('CA_CHANGED');
+  });
+
+  it('RT2-03 : clé privée chiffrée au repos, illisible sans la clé maîtresse', async () => {
+    const ca = await ensureCa(dir, keystore, NOW, 'cabinet-pc');
+    const s = await ensureServerCert(dir, ca, names, NOW, keystore);
+    const keyFile = join(dir, 'tls', 'server.key.enc');
+    const raw = readFileSync(keyFile);
+    expect(raw.toString('latin1')).not.toContain('PRIVATE KEY');
+    expect(existsSync(join(dir, 'tls', 'server.key'))).toBe(false);
+    if (process.platform !== 'win32') expect(statSync(keyFile).mode & 0o777).toBe(0o600);
+    // Rechargée et déchiffrée en mémoire à l'identique.
+    const again = await ensureServerCert(dir, ca, names, NOW, keystore);
+    expect(again.renewed).toBeNull();
+    expect(again.keyPem).toBe(s.keyPem);
+    expect(again.keyPem).toContain('-----BEGIN PRIVATE KEY-----');
+    // Autre clé maîtresse (copie du seul dossier tls/) : rien de déchiffrable → nouveau certificat.
+    const other = await ensureServerCert(dir, ca, names, NOW, Keystore.random());
+    expect(other.renewed).toBe('INVALID');
+    expect(other.keyPem).not.toBe(s.keyPem);
+  });
+
+  it('RT2-03 : un ancien server.key en clair est scellé puis supprimé', async () => {
+    const ca = await ensureCa(dir, keystore, NOW, 'cabinet-pc');
+    const s = await ensureServerCert(dir, ca, names, NOW, keystore);
+    rmSync(join(dir, 'tls', 'server.key.enc'));
+    writeFileSync(join(dir, 'tls', 'server.key'), s.keyPem, { mode: 0o600 });
+    const migrated = await ensureServerCert(dir, ca, names, NOW, keystore);
+    expect(migrated.renewed).toBeNull();
+    expect(migrated.keyPem).toBe(s.keyPem);
+    expect(existsSync(join(dir, 'tls', 'server.key'))).toBe(false);
+    expect(existsSync(join(dir, 'tls', 'server.key.enc'))).toBe(true);
   });
 
   it('ne certifie pas un nom que la CA n’a pas le droit de porter', async () => {
     const ca = await ensureCa(dir, keystore, NOW, 'ancien-nom');
-    const s = await ensureServerCert(dir, ca, names, NOW);
+    const s = await ensureServerCert(dir, ca, names, NOW, keystore);
     expect(s.names.dns).not.toContain('cabinet-pc');
     expect(s.names.dns).toContain('cabinet-pc.local');
   });

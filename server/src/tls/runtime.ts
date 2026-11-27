@@ -92,6 +92,7 @@ export async function createTlsRuntime(options: TlsRuntimeOptions): Promise<TlsR
     ca,
     wanted(),
     options.now(),
+    options.keystore,
   );
   const startupRenewal = current.renewed;
 
@@ -112,7 +113,7 @@ export async function createTlsRuntime(options: TlsRuntimeOptions): Promise<TlsR
         sameNames(desired, current.names) &&
         current.notAfter.getTime() - now.getTime() > RENEW_BEFORE_DAYS * DAY_MS;
       if (fresh) return null;
-      const next = await ensureServerCert(options.dataDir, ca, wanted(), now);
+      const next = await ensureServerCert(options.dataDir, ca, wanted(), now, options.keystore);
       if (next.renewed === null) return null;
       current = next;
       attached?.setSecureContext({ key: next.keyPem, cert: next.certPem });

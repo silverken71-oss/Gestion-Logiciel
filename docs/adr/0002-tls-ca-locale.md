@@ -17,7 +17,10 @@
    la base et reste cohérent avec `master.key`. Si la clé ne peut pas être déchiffrée (restauration sur un
    autre poste), une CA neuve est créée (à réinstaller).
 3. **Certificat serveur** 397 jours, SAN = noms et IP LAN ; régénéré à chaud (`setSecureContext`) si les
-   adresses changent ou à J-30 par le job `cert-check` (audit `CERT_RENEWED`), CA inchangée.
+   adresses changent ou à J-30 par le job `cert-check` (audit `CERT_RENEWED`), CA inchangée. Sa clé
+   privée est scellée comme celle de la CA (RT2-03) : `data/tls/server.key.enc` (AES-256-GCM, sous-clé
+   HKDF `tls-server`, 0600), déchiffrée en mémoire au démarrage ; un ancien `server.key` en clair est
+   scellé puis supprimé ; clé indéchiffrable (autre clé maîtresse) → nouveau certificat.
 4. **HTTP 8080** : application complète uniquement pour une source ET un `Host` de boucle locale ;
    sinon page `/certificat.html`, `/ca.crt` et redirection 308 vers HTTPS (GET/HEAD ; autre méthode : 405).
    Gardes d'IP et d'hôte avant tout : pas de redirection ouverte.
