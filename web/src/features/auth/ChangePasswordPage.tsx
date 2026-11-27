@@ -21,7 +21,7 @@ interface Errors {
 function ChangePasswordForm({ forced }: { forced: boolean }): ReactElement {
   const me = useCurrentUser();
   const api = useApi();
-  const { refresh, logout } = useSession();
+  const { refresh, logout, offlineCache } = useSession();
   const toast = useToast();
   const navigate = useNavigate();
   const [current, setCurrent] = useState('');
@@ -56,6 +56,8 @@ function ChangePasswordForm({ forced }: { forced: boolean }): ReactElement {
     setFormError(null);
     try {
       await api.call('changePassword', { body: { currentPassword: current, newPassword: next } });
+      // Cache hors ligne ré-chiffré avec une clé dérivée du nouveau mot de passe (RT2-01).
+      await offlineCache.rekey(me.user, next).catch(() => offlineCache.clear());
       // Session régénérée côté serveur : nouveau jeton CSRF via /auth/me.
       await refresh();
       toast.show({

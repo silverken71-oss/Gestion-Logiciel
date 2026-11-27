@@ -25,6 +25,8 @@ export type SessionState =
   | { status: 'needs-setup' }
   | { status: 'unreachable'; error: ApiError }
   | { status: 'anonymous'; endedReason?: SessionEndReason }
+  /** Serveur injoignable, cache hors ligne chiffré présent : mot de passe requis (RT2-01). */
+  | { status: 'offline-locked'; username: string; fetchedAt: string }
   | { status: 'authenticated'; me: Me };
 
 export interface SessionApi {
@@ -39,6 +41,15 @@ export interface SessionApi {
   retry: () => void;
   /** Fin locale de session (expiration détectée par le minuteur d'inactivité). */
   expire: () => void;
+  /**
+   * Déverrouille la consultation hors ligne (mot de passe vérifié localement par déchiffrement).
+   * Rejette avec `OfflineUnlockError` (identifiants refusés, délai d'attente, cache effacé).
+   */
+  unlockOffline: (username: string, password: string) => Promise<void>;
+  /** Session en ligne sans clé (rechargement) et serveur perdu : vers l'écran de déverrouillage. */
+  requestOfflineUnlock: () => Promise<void>;
+  /** Cache hors ligne chiffré du poste, partagé avec `OfflineProvider` (clé en mémoire). */
+  offlineCache: OfflineCache;
   activity: ActivityTracker;
 }
 
@@ -47,7 +58,7 @@ const SessionContext = createContext<SessionApi | null>(null);
 export interface SessionProviderProps {
   children: ReactNode;
   activity?: ActivityTracker;
-  /** Cache hors ligne (tests) ; par défaut IndexedDB. */
+  /** Cache hors ligne (tests) ; par défaut IndexedDB chiffré. */
   offlineCache?: OfflineCache;
 }
 
@@ -59,9 +70,12 @@ export interface SessionProviderProps {
 export function SessionProvider({
   children,
   activity: activityProp,
-  offlineCache,
+  offlineCache: offlineCacheProp,
 }: SessionProviderProps): ReactElement {
   const client = useApi();
+  const cacheRef = useRef<OfflineCache | null>(offlineCacheProp ?? null);
+  cacheRef.current ??= new OfflineCache({ store: createDefaultStore() });
+  const offlineCache = cacheRef.current;
   const [state, setState] = useState<SessionState>({ status: 'loading' });
   const [bootNonce, setBootNonce] = useState(0);
   const activityRef = useRef<ActivityTracker | null>(activityProp ?? null);
@@ -79,13 +93,13 @@ export function SessionProvider({
     [client],
   );
 
-  // Serveur injoignable dès l'ouverture : session hors ligne limitée si un instantané existe.
-  const startOffline = useCallback(async (): Promise<Me | null> => {
+  // Serveur injoignable dès l'ouverture : écran de déverrouillage si un cache chiffré existe.
+  const lockedState = useCallback(async (): Promise<SessionState | null> => {
     try {
-      const record = await (
-        offlineCache ?? new OfflineCache({ store: createDefaultStore() })
-      ).readAny();
-      return record ? offlineIdentity(record) : null;
+      const info = await offlineCache.lockedInfo();
+      return info
+        ? { status: 'offline-locked', username: info.username, fetchedAt: info.fetchedAt }
+        : null;
     } catch {
       return null;
     }
@@ -107,13 +121,14 @@ export function SessionProvider({
       } catch (e: unknown) {
         if (cancelled) return;
         if (e instanceof ApiError && e.status === 401) {
+          offlineCache.lock();
           setState({ status: 'anonymous' });
           return;
         }
-        const offlineMe =
-          e instanceof ApiError && e.code === 'NETWORK_ERROR' ? await startOffline() : null;
+        const locked =
+          e instanceof ApiError && e.code === 'NETWORK_ERROR' ? await lockedState() : null;
         if (cancelled) return;
-        if (offlineMe) setState({ status: 'authenticated', me: offlineMe });
+        if (locked) setState(locked);
         else
           setState({
             status: 'unreachable',
@@ -125,7 +140,7 @@ export function SessionProvider({
     return () => {
       cancelled = true;
     };
-  }, [client, activity, bootNonce, startOffline]);
+  }, [client, activity, bootNonce, lockedState, offlineCache]);
 
   // Réactions globales du client d'API.
   useEffect(() => {
@@ -155,12 +170,28 @@ export function SessionProvider({
     async (username: string, password: string): Promise<Me> => {
       await client.call('login', { body: { username, password } });
       const me = await client.call('me');
+      // Mot de passe utilisé une seule fois, en mémoire, pour dériver la clé du cache hors ligne.
+      await offlineCache.unlockForUser(me.user, password).catch(() => offlineCache.lock());
       activity.touch();
       setState({ status: 'authenticated', me });
       return me;
     },
-    [client, activity],
+    [client, activity, offlineCache],
   );
+
+  const unlockOffline = useCallback(
+    async (username: string, password: string): Promise<void> => {
+      const record = await offlineCache.unlock(username, password);
+      client.setCsrfToken(null);
+      setState({ status: 'authenticated', me: offlineIdentity(record) });
+    },
+    [client, offlineCache],
+  );
+
+  const requestOfflineUnlock = useCallback(async (): Promise<void> => {
+    const locked = await lockedState();
+    if (locked) setState(locked);
+  }, [lockedState]);
 
   const logout = useCallback(async (): Promise<void> => {
     try {
@@ -186,9 +217,23 @@ export function SessionProvider({
       refresh,
       retry,
       expire,
+      unlockOffline,
+      requestOfflineUnlock,
+      offlineCache,
       activity,
     }),
-    [state, login, logout, refresh, retry, expire, activity],
+    [
+      state,
+      login,
+      logout,
+      refresh,
+      retry,
+      expire,
+      unlockOffline,
+      requestOfflineUnlock,
+      offlineCache,
+      activity,
+    ],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

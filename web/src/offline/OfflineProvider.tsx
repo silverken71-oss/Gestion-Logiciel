@@ -14,8 +14,8 @@ import { onSessionEnded } from '../session/session-events.js';
 import { isOfflineSession, useSession } from '../session/session-context.js';
 import { ConnectivityMonitor, type ConnectivityState } from './connectivity.js';
 import { computeLocalAlerts, createLocalLookup, type LocalLookup } from './local-lookup.js';
-import { createDefaultStore, type StoredSnapshot } from './store.js';
-import { OfflineCache, refreshSnapshot, startSyncScheduler } from './sync.js';
+import type { StoredSnapshot } from './store.js';
+import { refreshSnapshot, startSyncScheduler, type OfflineCache } from './sync.js';
 import type { DesiredAlert } from '@gestion-stock/shared/domain/alert-rules';
 
 export const WRITE_DISABLED_REASON =
@@ -29,6 +29,8 @@ export interface OfflineApi {
   lookup: LocalLookup | null;
   /** Alertes recalculées sur ce poste à la date du jour (hors ligne uniquement). */
   alerts: DesiredAlert[];
+  /** Hors ligne, cache chiffré de cet utilisateur présent mais clé absente (après rechargement). */
+  locked: boolean;
   /** Force un rafraîchissement (à appeler après une écriture réussie). */
   refresh: () => Promise<void>;
 }
@@ -38,6 +40,7 @@ const IDLE: OfflineApi = {
   record: null,
   lookup: null,
   alerts: [],
+  locked: false,
   refresh: () => Promise.resolve(),
 };
 
@@ -65,9 +68,10 @@ export interface OfflineProviderProps {
 }
 
 /**
- * Orchestration hors ligne : instantané rafraîchi à la connexion, toutes les 5 min et au retour de
- * visibilité ; bascule hors ligne sur échec réseau ; effacement à la déconnexion explicite et à la
- * révocation (pas à l'expiration par inactivité, §5.13).
+ * Orchestration hors ligne : instantané rafraîchi (chiffré) à la connexion, toutes les 5 min et au
+ * retour de visibilité ; bascule hors ligne sur échec réseau ; effacement à la déconnexion
+ * explicite et à la révocation ; à l'expiration par inactivité, la clé est oubliée et le cache
+ * reste chiffré (§5.13, RT2-01).
  */
 export function OfflineProvider({
   children,
@@ -75,16 +79,15 @@ export function OfflineProvider({
   monitor: monitorProp,
 }: OfflineProviderProps): ReactElement {
   const client = useApi();
-  const { state, retry } = useSession();
-  const cacheRef = useRef<OfflineCache | null>(cacheProp ?? null);
-  cacheRef.current ??= new OfflineCache({ store: createDefaultStore() });
-  const cache = cacheRef.current;
+  const { state, retry, offlineCache } = useSession();
+  const cache: OfflineCache = cacheProp ?? offlineCache;
   const monitorRef = useRef<ConnectivityMonitor | null>(monitorProp ?? null);
   monitorRef.current ??= new ConnectivityMonitor();
   const monitor = monitorRef.current;
 
   const [mode, setMode] = useState<ConnectivityState>(monitor.state);
   const [record, setRecord] = useState<StoredSnapshot | null>(null);
+  const [locked, setLocked] = useState(false);
   const [now, setNow] = useState(() => new Date());
 
   const userId = state.status === 'authenticated' ? state.me.user.id : null;
@@ -115,14 +118,13 @@ export function OfflineProvider({
     };
   }, [client, monitor]);
 
-  // Effacement à la déconnexion explicite et à la révocation (pas à l'expiration).
+  // Effacement à la déconnexion explicite et à la révocation ; expiration : clé oubliée seulement.
   useEffect(
     () =>
       onSessionEnded((reason) => {
-        if (reason === 'logout' || reason === 'revoked') {
-          void cache.clear();
-          setRecord(null);
-        }
+        if (reason === 'logout' || reason === 'revoked') void cache.clear();
+        else cache.lock();
+        setRecord(null);
       }),
     [cache],
   );
@@ -149,15 +151,19 @@ export function OfflineProvider({
 
   // Lecture du cache dès que l'on est hors ligne.
   useEffect(() => {
-    if (mode !== 'offline') {
+    if (mode !== 'offline' || userId === null) {
       setRecord(null);
+      setLocked(false);
       return;
     }
     let cancelled = false;
     setNow(new Date());
     const load = async (): Promise<void> => {
-      const r = userId === null ? await cache.readAny() : await cache.read(userId);
-      if (!cancelled) setRecord(r);
+      const r = await cache.read(userId);
+      const info = r ? null : await cache.lockedInfo();
+      if (cancelled) return;
+      setRecord(r);
+      setLocked(info?.userId === userId);
     };
     void load();
     return () => {
@@ -167,16 +173,17 @@ export function OfflineProvider({
 
   const value = useMemo<OfflineApi>(() => {
     if (mode === 'online' || !record) {
-      return { ...IDLE, mode, refresh };
+      return { ...IDLE, mode, refresh, locked: mode === 'offline' && locked };
     }
     return {
       mode,
       record,
+      locked: false,
       lookup: createLocalLookup(record.snapshot, now),
       alerts: computeLocalAlerts(record.snapshot, now),
       refresh,
     };
-  }, [mode, record, now, refresh]);
+  }, [mode, record, now, refresh, locked]);
 
   return <OfflineContext.Provider value={value}>{children}</OfflineContext.Provider>;
 }

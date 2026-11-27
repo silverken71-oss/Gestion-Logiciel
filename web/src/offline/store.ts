@@ -1,41 +1,61 @@
 /**
- * Stockage local de l'instantané hors ligne (§5.13) : IndexedDB `gs-offline` (stores `snapshot`
- * et `meta`) en production, mémoire pour les tests. Aucune donnée d'authentification n'y est écrite.
+ * Stockage local de l'instantané hors ligne (§5.13, RT2-01) : IndexedDB `gs-offline` (store
+ * `vault`) en production, mémoire pour les tests. Seul un enregistrement CHIFFRÉ y est écrit :
+ * `{userId, username, salt, iterations, iv, ciphertext, etag, date}`. Aucune donnée de stock en
+ * clair, aucun mot de passe, aucune clé (la clé est re-dérivée du mot de passe au déverrouillage).
  */
 import type { OfflineSnapshot } from '@gestion-stock/shared/schemas/offline';
 
 export interface OfflineMeta {
   /** Utilisateur propriétaire du cache : un autre utilisateur ne doit jamais le relire. */
   userId: number;
+  /** Identifiant de connexion du propriétaire (pré-rempli à l'écran de déverrouillage). */
+  username: string;
   instanceId: string;
-  /** Instant ISO de génération de l'instantané côté serveur. */
+  /** Instant ISO de fraîcheur de l'instantané. */
   fetchedAt: string;
-  /** ETag de l'instantané (revalidation `If-None-Match`), absent des anciens enregistrements. */
+  /** ETag de l'instantané (revalidation `If-None-Match`). */
   etag?: string;
-  /** Nom affiché du propriétaire : identité minimale pour un démarrage hors ligne. */
+  /** Nom affiché du propriétaire (stocké chiffré). */
   displayName?: string;
 }
 
+/** Instantané déchiffré, en mémoire uniquement. */
 export interface StoredSnapshot {
   meta: OfflineMeta;
   snapshot: OfflineSnapshot;
 }
 
+/** Enregistrement persistant : métadonnées minimales en clair + charge utile chiffrée AES-GCM. */
+export interface EncryptedRecord {
+  v: 1;
+  userId: number;
+  username: string;
+  /** Sel PBKDF2 (16 octets), propre à l'utilisateur et au poste. */
+  salt: Uint8Array;
+  iterations: number;
+  /** Vecteur d'initialisation AES-GCM (12 octets), neuf à chaque écriture. */
+  iv: Uint8Array;
+  ciphertext: Uint8Array;
+  etag?: string;
+  /** Date de fraîcheur (péremption à 7 jours vérifiable sans clé) ; liée au chiffré par l'AAD. */
+  date: string;
+}
+
 export interface OfflineStore {
-  load(): Promise<StoredSnapshot | null>;
-  /** Remplace l'ensemble (instantané + méta) en une seule opération. */
-  save(record: StoredSnapshot): Promise<void>;
+  load(): Promise<EncryptedRecord | null>;
+  save(record: EncryptedRecord): Promise<void>;
   clear(): Promise<void>;
 }
 
 export class MemoryOfflineStore implements OfflineStore {
-  private record: StoredSnapshot | null = null;
+  private record: EncryptedRecord | null = null;
 
-  load(): Promise<StoredSnapshot | null> {
+  load(): Promise<EncryptedRecord | null> {
     return Promise.resolve(this.record ? structuredClone(this.record) : null);
   }
 
-  save(record: StoredSnapshot): Promise<void> {
+  save(record: EncryptedRecord): Promise<void> {
     this.record = structuredClone(record);
     return Promise.resolve();
   }
@@ -47,9 +67,10 @@ export class MemoryOfflineStore implements OfflineStore {
 }
 
 export const DB_NAME = 'gs-offline';
-const DB_VERSION = 1;
-const SNAPSHOT_STORE = 'snapshot';
-const META_STORE = 'meta';
+/** v2 (RT2-01) : stores en clair `snapshot`/`meta` de la v1 supprimés à la mise à niveau. */
+const DB_VERSION = 2;
+export const VAULT_STORE = 'vault';
+const LEGACY_STORES = ['snapshot', 'meta'];
 const KEY = 'current';
 
 function request<T>(req: IDBRequest<T>): Promise<T> {
@@ -77,8 +98,10 @@ export class IndexedDbOfflineStore implements OfflineStore {
       const req = this.factory.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
-        db.createObjectStore(SNAPSHOT_STORE);
-        db.createObjectStore(META_STORE);
+        for (const name of LEGACY_STORES) {
+          if (db.objectStoreNames.contains(name)) db.deleteObjectStore(name);
+        }
+        if (!db.objectStoreNames.contains(VAULT_STORE)) db.createObjectStore(VAULT_STORE);
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error ?? new Error('Ouverture IndexedDB impossible'));
@@ -86,29 +109,25 @@ export class IndexedDbOfflineStore implements OfflineStore {
     return this.dbPromise;
   }
 
-  async load(): Promise<StoredSnapshot | null> {
+  async load(): Promise<EncryptedRecord | null> {
     const db = await this.open();
-    const tx = db.transaction([SNAPSHOT_STORE, META_STORE], 'readonly');
-    const [snapshot, meta] = (await Promise.all([
-      request(tx.objectStore(SNAPSHOT_STORE).get(KEY)),
-      request(tx.objectStore(META_STORE).get(KEY)),
-    ])) as [OfflineSnapshot | undefined, OfflineMeta | undefined];
-    return snapshot && meta ? { snapshot, meta } : null;
+    const tx = db.transaction(VAULT_STORE, 'readonly');
+    const record = (await request(tx.objectStore(VAULT_STORE).get(KEY))) as
+      EncryptedRecord | undefined;
+    return record ?? null;
   }
 
-  async save(record: StoredSnapshot): Promise<void> {
+  async save(record: EncryptedRecord): Promise<void> {
     const db = await this.open();
-    const tx = db.transaction([SNAPSHOT_STORE, META_STORE], 'readwrite');
-    tx.objectStore(SNAPSHOT_STORE).put(record.snapshot, KEY);
-    tx.objectStore(META_STORE).put(record.meta, KEY);
+    const tx = db.transaction(VAULT_STORE, 'readwrite');
+    tx.objectStore(VAULT_STORE).put(record, KEY);
     await done(tx);
   }
 
   async clear(): Promise<void> {
     const db = await this.open();
-    const tx = db.transaction([SNAPSHOT_STORE, META_STORE], 'readwrite');
-    tx.objectStore(SNAPSHOT_STORE).clear();
-    tx.objectStore(META_STORE).clear();
+    const tx = db.transaction(VAULT_STORE, 'readwrite');
+    tx.objectStore(VAULT_STORE).clear();
     await done(tx);
   }
 }
