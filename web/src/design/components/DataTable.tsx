@@ -44,7 +44,8 @@ export interface DataTableProps<T> {
 function cellValue<T>(row: T, col: Column<T>): ReactNode {
   if (col.render) return col.render(row);
   const v = (row as Record<string, unknown>)[col.key];
-  return v == null ? '' : typeof v === 'object' ? '' : String(v as string | number | boolean);
+  if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return String(v);
+  return '';
 }
 
 /**
@@ -112,7 +113,9 @@ export function DataTable<T>({
                     <button
                       type="button"
                       className={styles.sortButton}
-                      onClick={() => onSortChange({ key: c.key, desc: active ? !sort?.desc : false })}
+                      onClick={() =>
+                        onSortChange({ key: c.key, desc: active ? !sort?.desc : false })
+                      }
                     >
                       {c.header}
                       <Icon

@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { RouteResponse } from '@gestion-stock/shared';
-import { api as defaultApi, type ApiClient } from '../api/client.js';
+import { useApi } from '../api/api-context.js';
 import { ApiError } from '../api/errors.js';
 import { ActivityTracker } from './activity.js';
 import { emitSessionEnded, type SessionEndReason } from './session-events.js';
@@ -44,7 +44,6 @@ const SessionContext = createContext<SessionApi | null>(null);
 
 export interface SessionProviderProps {
   children: ReactNode;
-  client?: ApiClient;
   activity?: ActivityTracker;
 }
 
@@ -55,9 +54,9 @@ export interface SessionProviderProps {
  */
 export function SessionProvider({
   children,
-  client = defaultApi,
   activity: activityProp,
 }: SessionProviderProps): ReactElement {
+  const client = useApi();
   const [state, setState] = useState<SessionState>({ status: 'loading' });
   const [bootNonce, setBootNonce] = useState(0);
   const activityRef = useRef<ActivityTracker | null>(activityProp ?? null);

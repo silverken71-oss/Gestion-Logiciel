@@ -31,7 +31,8 @@ type In<K extends RouteName, F extends string> = F extends keyof Def<K>
     : never
   : never;
 
-export type QueryValue = string | number | boolean | null | undefined | ReadonlyArray<string | number>;
+export type QueryValue =
+  string | number | boolean | null | undefined | ReadonlyArray<string | number>;
 
 /** Entrées d'un appel : `body`/`params` exigés si la route les déclare ; `query` toujours facultative. */
 export type CallInput<K extends RouteName> = (Has<K, 'body'> extends true
@@ -72,7 +73,8 @@ const CSRF_SOURCES = new Set<RouteName>(['login', 'setup', 'me']);
 export function buildPath(path: string, params?: Record<string, string | number>): string {
   return path.replace(/:([A-Za-z]+)/g, (_m, name: string) => {
     const value = params?.[name];
-    if (value === undefined || value === '') throw new Error(`Paramètre de chemin manquant : ${name}`);
+    if (value === undefined || value === '')
+      throw new Error(`Paramètre de chemin manquant : ${name}`);
     return encodeURIComponent(String(value));
   });
 }
@@ -86,7 +88,7 @@ export function buildQuery(query?: Record<string, QueryValue>): string {
     if (Array.isArray(value)) {
       for (const v of value as ReadonlyArray<string | number>) sp.append(key, String(v));
     } else {
-      sp.append(key, String(value as string | number | boolean));
+      sp.append(key, String(value));
     }
   }
   const s = sp.toString();
@@ -156,7 +158,7 @@ export class ApiClient {
       throw new ApiError('UNEXPECTED_RESPONSE', res.status);
     }
     if (CSRF_SOURCES.has(name) && data && typeof data === 'object' && 'csrfToken' in data) {
-      const token = (data as { csrfToken: unknown }).csrfToken;
+      const token = data.csrfToken;
       if (typeof token === 'string') this.csrfToken = token;
     }
     return data as RouteResponse<K>;
@@ -179,9 +181,7 @@ export class ApiClient {
     retried = false,
   ): Promise<Response> {
     const route: RouteEntry = ROUTE_TABLE[name];
-    const url =
-      buildPath(route.path, input.params as Record<string, string | number> | undefined) +
-      buildQuery(input.query as Record<string, QueryValue> | undefined);
+    const url = buildPath(route.path, input.params) + buildQuery(input.query);
     const headers: Record<string, string> = { Accept: accept };
     let body: BodyInit | undefined;
     if (input.body !== undefined) {

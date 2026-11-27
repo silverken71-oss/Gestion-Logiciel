@@ -1,8 +1,7 @@
 import { useRef, useState, type FormEvent, type ReactElement } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation } from 'react-router';
 import { ApiError } from '../../api/errors.js';
 import { AuthLayout } from '../../app/AuthLayout.js';
-import { safeReturnPath } from '../../app/guards.js';
 import { Banner } from '../../design/components/Banner.js';
 import { Button } from '../../design/components/Button.js';
 import { Field } from '../../design/components/Field.js';
@@ -15,7 +14,8 @@ interface LocationState {
 }
 
 const REASON_MESSAGES: Partial<Record<SessionEndReason, string>> = {
-  expired: 'Votre session a expiré après une période d’inactivité. Reconnectez-vous pour continuer.',
+  expired:
+    'Votre session a expiré après une période d’inactivité. Reconnectez-vous pour continuer.',
   revoked: 'Votre session a été fermée (mot de passe changé ou compte modifié). Reconnectez-vous.',
   logout: 'Vous êtes déconnecté.',
 };
@@ -23,7 +23,6 @@ const REASON_MESSAGES: Partial<Record<SessionEndReason, string>> = {
 /** Connexion : identifiant + mot de passe, message d'erreur neutre (§5.2). */
 export function LoginPage(): ReactElement {
   const { login } = useSession();
-  const navigate = useNavigate();
   const location = useLocation();
   const locState = (location.state ?? {}) as LocationState;
   const [username, setUsername] = useState('');
@@ -46,9 +45,8 @@ export function LoginPage(): ReactElement {
     setBusy(true);
     setError(null);
     try {
-      const me = await login(username.trim(), password);
-      const target = me.user.mustChangePassword ? '/mot-de-passe' : safeReturnPath(locState.from);
-      void navigate(target, { replace: true });
+      // La redirection (page demandée ou mot de passe imposé) est faite par `PublicOnly`.
+      await login(username.trim(), password);
     } catch (err: unknown) {
       setPassword('');
       setError(err instanceof ApiError ? err.message : 'Connexion impossible. Réessayez.');

@@ -32,7 +32,8 @@ export function AuthLayout({ title, children, width = 'narrow' }: AuthLayoutProp
         {children}
       </main>
       <p className={styles.footer}>
-        Logiciel libre (AGPL-3.0) fonctionnant sur le réseau du cabinet. <Link to="/aide">Aide</Link>
+        Logiciel libre (AGPL-3.0) fonctionnant sur le réseau du cabinet.{' '}
+        <Link to="/aide">Aide</Link>
       </p>
     </div>
   );

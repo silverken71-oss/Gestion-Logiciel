@@ -21,10 +21,18 @@ export function HelpPage(): ReactElement {
       />
       <nav aria-label="Sommaire de l’aide" className={styles.toc}>
         <ul>
-          <li><a href="#premiers-pas">Premiers pas</a></li>
-          <li><a href="#etats">Comprendre les pastilles d’état</a></li>
-          <li><a href="#questions">Questions fréquentes</a></li>
-          <li><a href="#a-propos">À propos, licence et accessibilité</a></li>
+          <li>
+            <a href="#premiers-pas">Premiers pas</a>
+          </li>
+          <li>
+            <a href="#etats">Comprendre les pastilles d’état</a>
+          </li>
+          <li>
+            <a href="#questions">Questions fréquentes</a>
+          </li>
+          <li>
+            <a href="#a-propos">À propos, licence et accessibilité</a>
+          </li>
         </ul>
       </nav>
 
@@ -44,8 +52,8 @@ export function HelpPage(): ReactElement {
             stock bas et ceux qui périment bientôt.
           </li>
           <li>
-            <strong>Commander</strong> : « À commander » liste les produits sous leur seuil avec
-            une quantité suggérée, exportable en PDF ou Excel.
+            <strong>Commander</strong> : « À commander » liste les produits sous leur seuil avec une
+            quantité suggérée, exportable en PDF ou Excel.
           </li>
         </ol>
         <Banner tone="warning" title="Aucune donnée patient">
@@ -58,13 +66,28 @@ export function HelpPage(): ReactElement {
       <Card id="etats" title="Comprendre les pastilles d’état">
         <p>Chaque état est indiqué par une couleur, une forme d’icône et un texte.</p>
         <ul className={styles.legend}>
-          <li><StatusBadge status="ok" /> la quantité est suffisante.</li>
-          <li><StatusBadge status="low" /> la quantité est passée sous le seuil : pensez à commander.</li>
-          <li><StatusBadge status="expiring" label="Périme dans 6 j" /> un lot arrive à péremption.</li>
-          <li><StatusBadge status="out" /> plus aucune unité utilisable.</li>
-          <li><StatusBadge status="expired" /> le lot est périmé : à sortir du stock.</li>
-          <li><StatusBadge status="cold" /> produit de la chaîne du froid (réfrigérateur).</li>
-          <li><StatusBadge status="narcotic" /> produit stupéfiant : registre réglementaire à tenir à part.</li>
+          <li>
+            <StatusBadge status="ok" /> la quantité est suffisante.
+          </li>
+          <li>
+            <StatusBadge status="low" /> la quantité est passée sous le seuil : pensez à commander.
+          </li>
+          <li>
+            <StatusBadge status="expiring" label="Périme dans 6 j" /> un lot arrive à péremption.
+          </li>
+          <li>
+            <StatusBadge status="out" /> plus aucune unité utilisable.
+          </li>
+          <li>
+            <StatusBadge status="expired" /> le lot est périmé : à sortir du stock.
+          </li>
+          <li>
+            <StatusBadge status="cold" /> produit de la chaîne du froid (réfrigérateur).
+          </li>
+          <li>
+            <StatusBadge status="narcotic" /> produit stupéfiant : registre réglementaire à tenir à
+            part.
+          </li>
         </ul>
       </Card>
 

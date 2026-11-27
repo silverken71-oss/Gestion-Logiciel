@@ -4,7 +4,8 @@ import { FieldShell, type FieldBaseProps } from './FieldShell.js';
 import styles from './Field.module.css';
 
 export interface TextAreaFieldProps
-  extends FieldBaseProps,
+  extends
+    FieldBaseProps,
     Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id' | 'required' | 'className' | 'value'> {
   value: string;
   maxLength?: number;
