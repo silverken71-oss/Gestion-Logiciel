@@ -12,6 +12,8 @@ export interface OfflineMeta {
   fetchedAt: string;
   /** ETag de l'instantané (revalidation `If-None-Match`), absent des anciens enregistrements. */
   etag?: string;
+  /** Nom affiché du propriétaire : identité minimale pour un démarrage hors ligne. */
+  displayName?: string;
 }
 
 export interface StoredSnapshot {

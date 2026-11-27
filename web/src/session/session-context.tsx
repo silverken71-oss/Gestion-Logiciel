@@ -12,6 +12,8 @@ import {
 import type { RouteResponse } from '@gestion-stock/shared';
 import { useApi } from '../api/api-context.js';
 import { ApiError } from '../api/errors.js';
+import { OfflineCache, offlineIdentity, OFFLINE_CSRF_MARKER } from '../offline/sync.js';
+import { createDefaultStore } from '../offline/store.js';
 import { ActivityTracker } from './activity.js';
 import { emitSessionEnded, type SessionEndReason } from './session-events.js';
 
@@ -45,6 +47,8 @@ const SessionContext = createContext<SessionApi | null>(null);
 export interface SessionProviderProps {
   children: ReactNode;
   activity?: ActivityTracker;
+  /** Cache hors ligne (tests) ; par défaut IndexedDB. */
+  offlineCache?: OfflineCache;
 }
 
 /**
@@ -55,6 +59,7 @@ export interface SessionProviderProps {
 export function SessionProvider({
   children,
   activity: activityProp,
+  offlineCache,
 }: SessionProviderProps): ReactElement {
   const client = useApi();
   const [state, setState] = useState<SessionState>({ status: 'loading' });
@@ -74,6 +79,18 @@ export function SessionProvider({
     [client],
   );
 
+  // Serveur injoignable dès l'ouverture : session hors ligne limitée si un instantané existe.
+  const startOffline = useCallback(async (): Promise<Me | null> => {
+    try {
+      const record = await (
+        offlineCache ?? new OfflineCache({ store: createDefaultStore() })
+      ).readAny();
+      return record ? offlineIdentity(record) : null;
+    } catch {
+      return null;
+    }
+  }, [offlineCache]);
+
   // Détection initiale : installation à faire ? session existante ?
   useEffect(() => {
     let cancelled = false;
@@ -89,7 +106,14 @@ export function SessionProvider({
         }
       } catch (e: unknown) {
         if (cancelled) return;
-        if (e instanceof ApiError && e.status === 401) setState({ status: 'anonymous' });
+        if (e instanceof ApiError && e.status === 401) {
+          setState({ status: 'anonymous' });
+          return;
+        }
+        const offlineMe =
+          e instanceof ApiError && e.code === 'NETWORK_ERROR' ? await startOffline() : null;
+        if (cancelled) return;
+        if (offlineMe) setState({ status: 'authenticated', me: offlineMe });
         else
           setState({
             status: 'unreachable',
@@ -101,7 +125,7 @@ export function SessionProvider({
     return () => {
       cancelled = true;
     };
-  }, [client, activity, bootNonce]);
+  }, [client, activity, bootNonce, startOffline]);
 
   // Réactions globales du client d'API.
   useEffect(() => {
@@ -176,6 +200,11 @@ export function useSession(): SessionApi {
 }
 
 /** Utilisateur connecté (à n'utiliser que sous une route protégée). */
+/** Session ouverte hors ligne (serveur injoignable à l'ouverture) : lecture seule. */
+export function isOfflineSession(state: SessionState): boolean {
+  return state.status === 'authenticated' && state.me.csrfToken === OFFLINE_CSRF_MARKER;
+}
+
 export function useCurrentUser(): Me {
   const { state } = useSession();
   if (state.status !== 'authenticated') throw new Error('Aucune session active');
