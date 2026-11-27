@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactElement } from 'react';
 import { parseBarcode } from '@gestion-stock/shared/barcode';
 import type { ParsedBarcode, BarcodeWarning } from '@gestion-stock/shared/barcode';
+import styles from './ScanField.module.css';
 import { FEEDBACK_VISIBLE_MS, scanFeedback } from './feedback.js';
 import { GS } from './wedge-detector.js';
 
@@ -72,11 +73,14 @@ export function ScanField({
 
   const icon = status?.kind === 'ok' ? '✓' : status?.kind === 'warning' ? '▲' : '✕';
   return (
-    <div>
-      <label htmlFor={inputId}>{label}</label>
+    <div className={styles.wrap}>
+      <label htmlFor={inputId} className={styles.label}>
+        {label}
+      </label>
       <input
         id={inputId}
         ref={input}
+        className={styles.input}
         data-scan-field=""
         type="text"
         inputMode="text"
@@ -92,7 +96,13 @@ export function ScanField({
         onKeyDown={onKeyDown}
         aria-describedby={`${inputId}-status`}
       />
-      <p id={`${inputId}-status`} role="status" aria-live="polite" data-kind={status?.kind}>
+      <p
+        id={`${inputId}-status`}
+        role="status"
+        aria-live="polite"
+        data-kind={status?.kind}
+        className={styles.status}
+      >
         {status ? `${icon} ${status.text}` : ''}
       </p>
     </div>
