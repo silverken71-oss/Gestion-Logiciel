@@ -107,7 +107,8 @@ export interface AuditService {
 }
 
 export function createAuditService(deps: { keystore: Keystore; clock: Clock }): AuditService {
-  const key = deps.keystore.subkey('audit-hmac');
+  // Relue à chaque appel : la clé change si une restauration remplace la clé maîtresse.
+  const getKey = (): Buffer => deps.keystore.subkey('audit-hmac');
 
   function lastHmac(tx: Tx): string | null {
     return (
@@ -136,7 +137,7 @@ export function createAuditService(deps: { keystore: Keystore; clock: Clock }): 
         data_json: serializeAuditData(event.data),
         prev_hmac: lastHmac(tx) ?? GENESIS_HMAC,
       };
-      const hmac = computeHmac(key, row);
+      const hmac = computeHmac(getKey(), row);
       tx.run(
         `INSERT INTO audit_log (id, ts, user_id, action, entity_type, entity_id, ip, data_json, prev_hmac, hmac)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -182,7 +183,7 @@ export function createAuditService(deps: { keystore: Keystore; clock: Clock }): 
       for (const raw of stmt.iterate()) {
         const row = raw as unknown as AuditRow;
         const chained = prev === null ? anchors.has(row.prev_hmac) : hexEqual(row.prev_hmac, prev);
-        if (!chained || !hexEqual(computeHmac(key, row), row.hmac)) {
+        if (!chained || !hexEqual(computeHmac(getKey(), row), row.hmac)) {
           return { ok: false, checked, firstBrokenId: row.id };
         }
         prev = row.hmac;

@@ -15,6 +15,9 @@ import { registerExportsRoutes } from './exports/routes.js';
 import { registerImportsRoutes } from './imports/routes.js';
 import { registerInventoryRoutes } from './inventory/routes.js';
 import { registerStockRoutes } from './stock/routes.js';
+import { registerAuditRoutes } from './audit/routes.js';
+import { registerBackupRoutes } from './backup/routes.js';
+import { registerSystemRoutes } from './system/routes.js';
 
 export type ModuleRegistrar = (app: FastifyInstance, deps: AppDeps) => void;
 
@@ -33,4 +36,7 @@ export const modules: readonly ModuleRegistrar[] = [
   registerImportsRoutes, // WP6
   registerStockRoutes,
   registerInventoryRoutes,
+  registerBackupRoutes, // WP7
+  registerAuditRoutes, // WP7
+  registerSystemRoutes, // WP7
 ];
