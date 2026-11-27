@@ -183,6 +183,33 @@ export class ApiClient {
     return data as RouteResponse<K>;
   }
 
+  /**
+   * GET conditionnel (`If-None-Match`) : `notModified` sur 304, sinon corps JSON et ETag reçu.
+   */
+  async callConditional<K extends RouteName>(
+    name: K,
+    ifNoneMatch: string | null,
+    ...args: CallArgs<K>
+  ): Promise<
+    { notModified: true } | { notModified: false; data: RouteResponse<K>; etag: string | null }
+  > {
+    const res = await this.send(
+      name,
+      (args[0] ?? {}) as CallInput<K>,
+      'application/json',
+      false,
+      ifNoneMatch,
+    );
+    if (res.status === 304) return { notModified: true };
+    let data: unknown;
+    try {
+      data = await res.json();
+    } catch {
+      throw new ApiError('UNEXPECTED_RESPONSE', res.status);
+    }
+    return { notModified: false, data: data as RouteResponse<K>, etag: res.headers.get('ETag') };
+  }
+
   /** Téléchargement d'une route « fichier » (exports, sauvegardes, modèle CSV, certificat). */
   async download<K extends RouteName>(name: K, ...args: CallArgs<K>): Promise<DownloadResult> {
     const res = await this.send(name, (args[0] ?? {}) as CallInput<K>, '*/*');
@@ -198,6 +225,7 @@ export class ApiClient {
     input: CallInput<K>,
     accept: string,
     retried = false,
+    ifNoneMatch: string | null = null,
   ): Promise<Response> {
     const route: RouteEntry = ROUTE_TABLE[name];
     const url = buildPath(route.path, input.params) + buildQuery(input.query);
@@ -215,6 +243,7 @@ export class ApiClient {
         body = JSON.stringify(input.body);
       }
     }
+    if (ifNoneMatch) headers['If-None-Match'] = ifNoneMatch;
     if (UNSAFE.has(route.method) && this.csrfToken) headers['X-CSRF-Token'] = this.csrfToken;
 
     const res = await this.fetchWithTimeout(url, {
@@ -227,7 +256,7 @@ export class ApiClient {
       signal: input.signal,
       timeoutMs: input.timeoutMs ?? this.defaultTimeoutMs,
     });
-    if (res.ok) {
+    if (res.ok || (res.status === 304 && ifNoneMatch)) {
       if (route.access !== 'public') for (const fn of this.activity) fn();
       return res;
     }
@@ -237,7 +266,7 @@ export class ApiClient {
     if (error.code === 'CSRF_INVALID' && !retried && name !== 'me' && route.access !== 'public') {
       try {
         await this.call('me');
-        return await this.send(name, input, accept, true);
+        return await this.send(name, input, accept, true, ifNoneMatch);
       } catch {
         throw error;
       }

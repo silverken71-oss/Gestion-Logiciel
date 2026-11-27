@@ -10,6 +10,8 @@ export interface OfflineMeta {
   instanceId: string;
   /** Instant ISO de génération de l'instantané côté serveur. */
   fetchedAt: string;
+  /** ETag de l'instantané (revalidation `If-None-Match`), absent des anciens enregistrements. */
+  etag?: string;
 }
 
 export interface StoredSnapshot {
