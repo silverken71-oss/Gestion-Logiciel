@@ -4,9 +4,20 @@
  */
 import type { FastifyInstance } from 'fastify';
 import type { AppDeps } from '../app.js';
+import { registerCategoryRoutes } from './categories/routes.js';
+import { registerProductRoutes } from './products/routes.js';
+import { registerLocationRoutes } from './locations/routes.js';
+import { registerKitRoutes } from './kits/routes.js';
+import { registerScanRoutes } from './scan/routes.js';
 
 export type ModuleRegistrar = (app: FastifyInstance, deps: AppDeps) => void;
 
 export const modules: readonly ModuleRegistrar[] = [
-  // WP1 : auth, setup, users — WP2 : catalogue — WP3 : stock — WP4 : alertes, e-mail — …
+  // WP1 : auth, setup, users — WP3 : stock — WP4 : alertes, e-mail — …
+  // WP2 : catalogue
+  registerCategoryRoutes,
+  registerProductRoutes,
+  registerLocationRoutes,
+  registerKitRoutes,
+  registerScanRoutes,
 ];
