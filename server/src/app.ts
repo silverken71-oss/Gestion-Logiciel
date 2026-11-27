@@ -21,6 +21,7 @@ import {
 } from './http/register-route.js';
 import { registerCoreRoutes } from './http/core-routes.js';
 import { installHttpSecurity, type AuthOptions } from './http/security.js';
+import { registerStatic } from './http/static.js';
 import { modules as defaultModules, type ModuleRegistrar } from './modules/index.js';
 import { systemClock, type Clock } from './types.js';
 
@@ -60,6 +61,8 @@ export interface BuildAppOptions {
   mailSender?: MailSender;
   /** URL du logiciel sur le LAN, citée dans le récapitulatif e-mail. */
   baseUrl?: string;
+  /** Dossier de la SPA compilée (web/dist) ; absent ou invalide : API seule. */
+  staticDir?: string;
 }
 
 declare module 'fastify' {
@@ -146,6 +149,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   installRouteGuard(app);
   registerCoreRoutes(app);
   for (const register of options.modules ?? defaultModules) register(app, deps);
+
+  if (options.staticDir) registerStatic(app, options.staticDir);
 
   await app.ready();
   return app;

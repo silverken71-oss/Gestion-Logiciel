@@ -165,3 +165,8 @@
   margin-block-end: var(--space-2);
   font-weight: var(--weight-bold);
 }
+
+.file {
+  padding-block: var(--space-3);
+  cursor: pointer;
+}
