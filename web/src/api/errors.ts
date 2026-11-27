@@ -58,10 +58,7 @@ export class ApiError extends Error {
 
 /** Analyse un corps d'erreur `{ error: { code, message, fields?, details? } }` sans lui faire confiance. */
 export function parseErrorBody(status: number, body: unknown): ApiError {
-  const err =
-    body && typeof body === 'object' && 'error' in body
-      ? (body as { error: unknown }).error
-      : undefined;
+  const err = body && typeof body === 'object' && 'error' in body ? body.error : undefined;
   if (!err || typeof err !== 'object') {
     return new ApiError(status >= 500 ? 'INTERNAL_ERROR' : 'UNEXPECTED_RESPONSE', status);
   }

@@ -16,10 +16,28 @@ export function HomePage(): ReactElement {
     <>
       <PageHeader title={`Bonjour ${me.user.displayName}`} intro="Que souhaitez-vous faire ?" />
       <div className={styles.actions}>
-        <BigAction to="/entree" icon="arrow-in" tone="in" label="Entrée de stock" description="Réceptionner une livraison" />
-        <BigAction to="/sortie" icon="arrow-out" tone="out" label="Sortie de stock" description="Soin, casse, périmé" />
+        <BigAction
+          to="/entree"
+          icon="arrow-in"
+          tone="in"
+          label="Entrée de stock"
+          description="Réceptionner une livraison"
+        />
+        <BigAction
+          to="/sortie"
+          icon="arrow-out"
+          tone="out"
+          label="Sortie de stock"
+          description="Soin, casse, périmé"
+        />
         <BigAction to="/scanner" icon="scan" label="Scanner" description="Lire un code-barres" />
-        <BigAction to="/inventaires" icon="clipboard" tone="neutral" label="Inventaire" description="Compter un emplacement" />
+        <BigAction
+          to="/inventaires"
+          icon="clipboard"
+          tone="neutral"
+          label="Inventaire"
+          description="Compter un emplacement"
+        />
       </div>
     </>
   );

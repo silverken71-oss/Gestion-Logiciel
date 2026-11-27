@@ -16,7 +16,14 @@ export function secondsLeft(lastActivity: number, idleTimeoutSec: number, now: n
  * Surveille l'inactivité serveur : propose « Rester connecté » avant l'échéance, puis termine
  * la session localement (le serveur l'a expirée de son côté).
  */
-export function SessionTimeout({ now = Date.now }: { now?: () => number }): ReactElement | null {
+export function SessionTimeout({
+  now = Date.now,
+  tickMs = 1000,
+}: {
+  now?: () => number;
+  /** Période de vérification (tests : plus courte). */
+  tickMs?: number;
+}): ReactElement | null {
   const session = useSession();
   const { state, activity, refresh, expire, logout } = session;
   const idle = state.status === 'authenticated' ? state.me.idleTimeoutSec : null;
@@ -39,13 +46,13 @@ export function SessionTimeout({ now = Date.now }: { now?: () => number }): Reac
       }
     };
     tick();
-    const timer = setInterval(tick, 1000);
+    const timer = setInterval(tick, tickMs);
     const off = activity.subscribe(tick);
     return () => {
       clearInterval(timer);
       off();
     };
-  }, [idle, activity, expire, now]);
+  }, [idle, activity, expire, now, tickMs]);
 
   if (idle === null || left === null || left > WARNING_BEFORE_SEC) return null;
 

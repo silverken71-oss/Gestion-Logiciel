@@ -77,8 +77,14 @@ export function RequireAdmin({ children }: { children: ReactNode }): ReactElemen
 /** Écrans publics (connexion) : un utilisateur déjà connecté est renvoyé à l'accueil. */
 export function PublicOnly({ children }: { children: ReactNode }): ReactElement {
   const { state } = useSession();
+  const location = useLocation();
   if (state.status === 'loading' || state.status === 'unreachable') return <BootScreen />;
   if (state.status === 'needs-setup') return <Navigate to="/installation" replace />;
-  if (state.status === 'authenticated') return <Navigate to="/" replace />;
+  if (state.status === 'authenticated') {
+    // Juste après la connexion : retour à la page demandée avant la redirection.
+    const from = (location.state as { from?: unknown } | null)?.from;
+    const target = state.me.user.mustChangePassword ? '/mot-de-passe' : safeReturnPath(from);
+    return <Navigate to={target} replace />;
+  }
   return <>{children}</>;
 }

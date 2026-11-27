@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RouteName, RouteResponse } from '@gestion-stock/shared';
-import { api, type CallArgs, type CallInput } from './client.js';
+import { useApi } from './api-context.js';
+import type { CallArgs, CallInput } from './client.js';
 import { ApiError } from './errors.js';
 
 export interface QueryState<T> {
@@ -20,11 +21,14 @@ export function useApiQuery<K extends RouteName>(
   input?: CallInput<K>,
   options: { enabled?: boolean } = {},
 ): QueryState<RouteResponse<K>> {
+  const api = useApi();
   const enabled = options.enabled ?? true;
   const key = JSON.stringify({ q: input?.query ?? null, p: input?.params ?? null });
-  const [state, setState] = useState<{ data?: RouteResponse<K>; error: ApiError | null; loading: boolean }>(
-    { error: null, loading: enabled },
-  );
+  const [state, setState] = useState<{
+    data?: RouteResponse<K>;
+    error: ApiError | null;
+    loading: boolean;
+  }>({ error: null, loading: enabled });
   const [nonce, setNonce] = useState(0);
   const inputRef = useRef(input);
   inputRef.current = input;
@@ -33,7 +37,9 @@ export function useApiQuery<K extends RouteName>(
     if (!enabled) return;
     const controller = new AbortController();
     setState((s) => ({ ...s, loading: true, error: null }));
-    const args = [{ ...(inputRef.current ?? {}), signal: controller.signal }] as unknown as CallArgs<K>;
+    const args = [
+      { ...(inputRef.current ?? {}), signal: controller.signal },
+    ] as unknown as CallArgs<K>;
     api.call(name, ...args).then(
       (data) => {
         if (!controller.signal.aborted) setState({ data, error: null, loading: false });
@@ -46,7 +52,7 @@ export function useApiQuery<K extends RouteName>(
       },
     );
     return () => controller.abort();
-  }, [name, key, enabled, nonce]);
+  }, [api, name, key, enabled, nonce]);
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
   return { data: state.data, error: state.error, isLoading: state.loading, reload };

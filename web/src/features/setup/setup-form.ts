@@ -48,6 +48,7 @@ export function normalizeSetupToken(raw: string): string {
 }
 
 const USERNAME = /^[\p{L}\p{N}._@-]{3,64}$/u;
+// eslint-disable-next-line no-control-regex -- refus des caractères de contrôle (§5.6)
 const CONTROL = /[\u0000-\u001F\u007F-\u009F]/u;
 
 /** Champs de chaque étape (index 0 à 2). */
@@ -89,8 +90,15 @@ export function validateStep(step: number, f: SetupForm, needsToken: boolean): S
   if (step === 1) {
     const cn = textError(f.cabinetName, 'le nom du cabinet', 100);
     if (cn) e.cabinetName = cn;
-    else if (f.password.normalize('NFC').toLocaleLowerCase('fr').includes(f.cabinetName.trim().toLocaleLowerCase('fr')) && f.cabinetName.trim().length >= 3)
-      e.cabinetName = 'Votre mot de passe contient ce nom : revenez à l’étape 1 pour en choisir un autre.';
+    else if (
+      f.password
+        .normalize('NFC')
+        .toLocaleLowerCase('fr')
+        .includes(f.cabinetName.trim().toLocaleLowerCase('fr')) &&
+      f.cabinetName.trim().length >= 3
+    )
+      e.cabinetName =
+        'Votre mot de passe contient ce nom : revenez à l’étape 1 pour en choisir un autre.';
     if (!f.timezone) e.timezone = 'Choisissez un fuseau horaire.';
   }
   return e;

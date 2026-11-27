@@ -10,7 +10,8 @@ export interface SelectOption {
 }
 
 export interface SelectProps
-  extends FieldBaseProps,
+  extends
+    FieldBaseProps,
     Omit<SelectHTMLAttributes<HTMLSelectElement>, 'id' | 'required' | 'className' | 'children'> {
   options: readonly SelectOption[];
   /** Première option vide (« Choisir… ») ; absente si la valeur est imposée. */

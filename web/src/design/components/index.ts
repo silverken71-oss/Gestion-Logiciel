@@ -19,11 +19,7 @@ export { Select, type SelectOption, type SelectProps } from './Select.js';
 export { SkipLink, MAIN_CONTENT_ID } from './SkipLink.js';
 export { StatusBadge, type StatusBadgeProps } from './StatusBadge.js';
 export { Stepper, type StepperProps } from './Stepper.js';
-export {
-  TextAreaField,
-  PATIENT_WARNING,
-  type TextAreaFieldProps,
-} from './TextAreaField.js';
+export { TextAreaField, PATIENT_WARNING, type TextAreaFieldProps } from './TextAreaField.js';
 export { ToastProvider, useToast, type ToastOptions, type ToastTone } from './Toast.js';
 export {
   STATUS_DEFS,

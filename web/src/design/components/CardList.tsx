@@ -29,7 +29,7 @@ export function CardList<T>({
   renderActions,
   headingLevel = 3,
 }: CardListProps<T>): ReactElement {
-  const Heading = `h${headingLevel}` as 'h2' | 'h3' | 'h4';
+  const Heading = ({ 2: 'h2', 3: 'h3', 4: 'h4' } as const)[headingLevel];
   return (
     <ul className={styles.list} aria-label={label}>
       {items.map((item) => (

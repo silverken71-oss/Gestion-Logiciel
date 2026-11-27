@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { api } from '../../api/client.js';
+import { useApi } from '../../api/api-context.js';
 import { ApiError } from '../../api/errors.js';
 import { AuthLayout } from '../../app/AuthLayout.js';
 import { Banner } from '../../design/components/Banner.js';
@@ -37,6 +37,7 @@ export const SETUP_STEPS = [
  * avant la 3e. Le jeton d'installation n'est demandé que depuis un autre poste que le serveur.
  */
 export function SetupWizard(): ReactElement {
+  const api = useApi();
   const { state, refresh } = useSession();
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
@@ -266,7 +267,12 @@ export function SetupWizard(): ReactElement {
           )}
           <div className={styles.actions}>
             {step > 0 && (
-              <Button variant="secondary" icon="chevron-left" onClick={() => setStep(step - 1)} disabled={busy}>
+              <Button
+                variant="secondary"
+                icon="chevron-left"
+                onClick={() => setStep(step - 1)}
+                disabled={busy}
+              >
                 Précédent
               </Button>
             )}
@@ -284,4 +290,3 @@ export function SetupWizard(): ReactElement {
     </AuthLayout>
   );
 }
-

@@ -138,11 +138,7 @@ export function AppShell(): ReactElement {
           ))}
           <ul className={`${styles.navList} ${styles.drawerOnly}`}>
             <li>
-              <button
-                type="button"
-                className={styles.navLink}
-                onClick={() => void logout()}
-              >
+              <button type="button" className={styles.navLink} onClick={() => void logout()}>
                 <Icon name="logout" />
                 Se déconnecter
               </button>

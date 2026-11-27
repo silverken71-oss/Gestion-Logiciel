@@ -16,7 +16,9 @@ export class ActivityTracker {
   ) {
     this.last = now();
     this.channel =
-      channelName && typeof BroadcastChannel === 'function' ? new BroadcastChannel(channelName) : null;
+      channelName && typeof BroadcastChannel === 'function'
+        ? new BroadcastChannel(channelName)
+        : null;
     this.channel?.addEventListener('message', (e: MessageEvent<unknown>) => {
       if (typeof e.data === 'number' && Number.isFinite(e.data) && e.data > this.last) {
         this.update(Math.min(e.data, this.now()));

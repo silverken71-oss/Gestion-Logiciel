@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { useNavigate } from 'react-router';
-import { api } from '../../api/client.js';
+import { useApi } from '../../api/api-context.js';
 import { ApiError } from '../../api/errors.js';
 import { AuthLayout } from '../../app/AuthLayout.js';
 import { usePageTitle } from '../../app/page-title.js';
@@ -20,6 +20,7 @@ interface Errors {
 
 function ChangePasswordForm({ forced }: { forced: boolean }): ReactElement {
   const me = useCurrentUser();
+  const api = useApi();
   const { refresh, logout } = useSession();
   const toast = useToast();
   const navigate = useNavigate();
@@ -57,7 +58,10 @@ function ChangePasswordForm({ forced }: { forced: boolean }): ReactElement {
       await api.call('changePassword', { body: { currentPassword: current, newPassword: next } });
       // Session régénérée côté serveur : nouveau jeton CSRF via /auth/me.
       await refresh();
-      toast.show({ title: 'Mot de passe modifié', message: 'Vos autres sessions ont été fermées.' });
+      toast.show({
+        title: 'Mot de passe modifié',
+        message: 'Vos autres sessions ont été fermées.',
+      });
       void navigate(forced ? '/' : '/compte', { replace: true });
     } catch (err: unknown) {
       if (err instanceof ApiError && err.code === 'PASSWORD_POLICY') {
@@ -89,7 +93,14 @@ function ChangePasswordForm({ forced }: { forced: boolean }): ReactElement {
         </Banner>
       )}
       <form noValidate onSubmit={(e) => void submit(e)}>
-        <input type="text" name="username" autoComplete="username" value={me.user.username} readOnly hidden />
+        <input
+          type="text"
+          name="username"
+          autoComplete="username"
+          value={me.user.username}
+          readOnly
+          hidden
+        />
         <Field
           ref={refs.current}
           label="Mot de passe actuel"

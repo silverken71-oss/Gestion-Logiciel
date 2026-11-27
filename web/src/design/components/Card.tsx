@@ -25,7 +25,12 @@ export function Card({
   const titleId = useId();
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
   return (
-    <section id={id} tabIndex={id ? -1 : undefined} className={cx(styles.card, className)} aria-labelledby={title ? titleId : undefined}>
+    <section
+      id={id}
+      tabIndex={id ? -1 : undefined}
+      className={cx(styles.card, className)}
+      aria-labelledby={title ? titleId : undefined}
+    >
       {(title || extra) && (
         <div className={styles.header}>
           {title && (

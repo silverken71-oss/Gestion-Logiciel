@@ -4,7 +4,11 @@ import { usePageTitle } from '../../app/page-title.js';
 import { Button } from '../../design/components/Button.js';
 import { Card, PageHeader } from '../../design/components/Card.js';
 import { RadioGroup } from '../../design/components/Checkbox.js';
-import { readThemePreference, setThemePreference, type ThemePreference } from '../../design/theme.js';
+import {
+  readThemePreference,
+  setThemePreference,
+  type ThemePreference,
+} from '../../design/theme.js';
 import { formatDateTime } from '../../i18n/format.js';
 import { useCurrentUser, useSession } from '../../session/session-context.js';
 import styles from './AccountPage.module.css';
@@ -30,7 +34,9 @@ export function AccountPage(): ReactElement {
           <dt>Rôle</dt>
           <dd>{ROLE_LABELS[me.user.role]}</dd>
           <dt>Dernière connexion</dt>
-          <dd>{me.user.lastLoginAt ? formatDateTime(me.user.lastLoginAt, tz) : 'Première connexion'}</dd>
+          <dd>
+            {me.user.lastLoginAt ? formatDateTime(me.user.lastLoginAt, tz) : 'Première connexion'}
+          </dd>
         </dl>
         <p className="text-muted">
           Pour modifier votre nom ou votre rôle, adressez-vous à un administrateur du cabinet.
@@ -57,7 +63,11 @@ export function AccountPage(): ReactElement {
             setThemePreference(value);
           }}
           options={[
-            { value: 'system', label: 'Comme l’ordinateur', hint: 'Suit le réglage clair ou sombre du système.' },
+            {
+              value: 'system',
+              label: 'Comme l’ordinateur',
+              hint: 'Suit le réglage clair ou sombre du système.',
+            },
             { value: 'light', label: 'Clair' },
             { value: 'dark', label: 'Sombre', hint: 'Fond sombre, moins éblouissant le soir.' },
           ]}

@@ -46,8 +46,9 @@ export function parseFrenchDate(input: string): string | null {
 
 /** Insère les barres au fil de la frappe : `0503` → `05/03`, `05032026` → `05/03/2026`. */
 export function maskDateInput(input: string): string {
-  if (/[^\d]/.test(input)) return input.slice(0, 10);
-  const digits = input.slice(0, 8);
+  // Autres séparateurs (« 05.03.2027 ») : saisie laissée telle quelle.
+  if (/[^\d/]/.test(input)) return input.slice(0, 10);
+  const digits = input.replace(/\//g, '').slice(0, 8);
   if (digits.length <= 2) return digits;
   if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
   return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
