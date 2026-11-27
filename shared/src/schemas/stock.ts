@@ -158,6 +158,8 @@ export const TransferInput = z
     toLocationId: id,
     quantity,
     note: note.optional(),
+    /** Confirmation explicite d'un produit froid transféré hors frigo (EF-65). */
+    confirmColdChain: z.boolean().optional(),
   })
   .refine((v) => v.fromLocationId !== v.toLocationId, {
     message: 'Source et destination identiques',
