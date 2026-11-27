@@ -21,7 +21,7 @@ import {
 } from './http/register-route.js';
 import { registerCoreRoutes } from './http/core-routes.js';
 import { installHttpSecurity, type AuthOptions } from './http/security.js';
-import { registerStatic } from './http/static.js';
+import { registerStatic, setStaticSite, type StaticSite } from './http/static.js';
 import { modules as defaultModules, type ModuleRegistrar } from './modules/index.js';
 import { systemClock, type Clock } from './types.js';
 
@@ -63,6 +63,10 @@ export interface BuildAppOptions {
   baseUrl?: string;
   /** Dossier de la SPA compilée (web/dist) ; absent ou invalide : API seule. */
   staticDir?: string;
+  /** Écoute HTTPS (clé et certificat PEM) ; absent = serveur HTTP (tests, `inject`). */
+  https?: { key: string; cert: string };
+  /** SPA et fichiers statiques servis hors `/api/` (WP10). */
+  staticSite?: StaticSite;
 }
 
 declare module 'fastify' {
@@ -90,7 +94,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const clock = options.clock ?? systemClock;
   const channel = options.channel ?? 'local';
 
-  const app = Fastify({
+  const serverOptions: FastifyServerOptions = {
     logger:
       options.logger === undefined
         ? { level: 'info', redact: { paths: LOG_REDACT_PATHS, censor: '[MASQUÉ]' } }
@@ -104,7 +108,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     exposeHeadRoutes: false,
     return503OnClosing: true,
     routerOptions: { caseSensitive: true, ignoreTrailingSlash: false, maxParamLength: 200 },
-  });
+  };
+  // `https` est une option du constructeur Fastify ; typée à part pour garder `FastifyInstance`.
+  const app = Fastify(
+    options.https ? Object.assign(serverOptions, { https: options.https }) : serverOptions,
+  );
 
   const withTx = createWithTx(options.db);
   const read = createReader(options.db);
@@ -145,6 +153,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     done(null, payload);
   });
 
+  if (options.staticSite) setStaticSite(app, options.staticSite);
   installErrorHandlers(app);
   installRouteGuard(app);
   registerCoreRoutes(app);

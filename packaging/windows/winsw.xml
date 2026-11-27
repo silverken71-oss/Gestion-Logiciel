@@ -1,0 +1,26 @@
+<!--
+  Service Windows « Gestion des stocks » (WinSW, licence MIT). Copié à côté de GestionStockService.exe
+  (WinSW renommé) : le fichier XML doit porter le même nom que l'exécutable du service.
+  Le compte du service est le compte virtuel « NT SERVICE\GestionStock » (posé par l'installateur) :
+  aucun mot de passe, droits limités au dossier de données.
+-->
+<service>
+  <id>GestionStock</id>
+  <name>Gestion des stocks</name>
+  <description>Serveur de gestion des stocks du cabinet (HTTPS 8443, HTTP 8080 pour installer le certificat).</description>
+  <executable>%BASE%\gestion-stock.exe</executable>
+  <arguments>start --lan --data-dir "%ProgramData%\GestionStock"</arguments>
+  <workingdirectory>%BASE%</workingdirectory>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>20 sec</stoptimeout>
+  <logpath>%ProgramData%\GestionStock\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>5120</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>

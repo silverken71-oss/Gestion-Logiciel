@@ -1,0 +1,35 @@
+# docker compose up -d   (depuis packaging/docker ; image construite avec le Dockerfile voisin)
+#
+# IMPORTANT : indiquez l'adresse du PC qui héberge Docker (celle que les postes du cabinet
+# tapent) dans GS_EXTRA_NAMES, sinon elle n'est pas dans le certificat et l'accès est refusé.
+#   GS_EXTRA_NAMES=192.168.1.20 docker compose up -d
+services:
+  gestion-stock:
+    build:
+      context: ../..
+      dockerfile: packaging/docker/Dockerfile
+    image: gestion-stock:latest
+    restart: unless-stopped
+    ports:
+      - '8443:8443'
+      - '8080:8080'
+    environment:
+      GS_EXTRA_NAMES: ${GS_EXTRA_NAMES:-}
+    volumes:
+      - gestion-stock-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      # Pas de shell ni de curl dans l'image : la vérification passe par l'exécutable lui-même.
+      test: ['CMD', '/app/gestion-stock', 'version']
+      interval: 60s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  gestion-stock-data:

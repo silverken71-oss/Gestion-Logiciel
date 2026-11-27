@@ -3,7 +3,7 @@
  * composition ; refus s'il figure dans la liste des mots de passe courants, s'il contient
  * l'identifiant ou le nom du cabinet, ou s'il n'est fait que d'un seul caractère répété.
  */
-import { readFileSync } from 'node:fs';
+import { readAssetText } from '../../runtime/assets.js';
 import { AppError } from '../../errors.js';
 
 let defaultList: ReadonlySet<string> | undefined;
@@ -11,7 +11,7 @@ let defaultList: ReadonlySet<string> | undefined;
 /** Liste embarquée `assets/common-passwords.txt` (SecLists, licence MIT), chargée une fois. */
 export function loadCommonPasswords(): ReadonlySet<string> {
   if (!defaultList) {
-    const raw = readFileSync(new URL('../../assets/common-passwords.txt', import.meta.url), 'utf8');
+    const raw = readAssetText('assets/common-passwords.txt');
     defaultList = new Set(
       raw
         .split(/\r?\n/)

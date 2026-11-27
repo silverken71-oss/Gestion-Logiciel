@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { listAssets, readAssetText } from '../runtime/assets.js';
 import type { DbConnection } from './connection.js';
 
 export interface Migration {
@@ -39,14 +40,23 @@ export function makeMigration(version: number, name: string, sql: string): Migra
 }
 
 /** Charge et valide les migrations d'un répertoire (numérotation contiguë depuis 0001). */
-export function loadMigrations(dir: string = MIGRATIONS_DIR): Migration[] {
-  const files = readdirSync(dir)
+export function loadMigrations(dir?: string): Migration[] {
+  // Sans dossier explicite : fichiers embarqués (disque en développement, assets en SEA).
+  const files = (
+    dir === undefined
+      ? listAssets('migrations/').map((n) => n.slice('migrations/'.length))
+      : readdirSync(dir)
+  )
     .filter((f) => f.endsWith('.sql'))
     .sort();
   const migrations = files.map((file) => {
     const m = FILE_RE.exec(file);
     if (!m) throw new Error(`Nom de migration invalide : ${file}`);
-    return makeMigration(Number(m[1]), m[2] as string, readFileSync(join(dir, file), 'utf8'));
+    const sql =
+      dir === undefined
+        ? readAssetText(`migrations/${file}`)
+        : readFileSync(join(dir, file), 'utf8');
+    return makeMigration(Number(m[1]), m[2] as string, sql);
   });
   migrations.forEach((m, i) => {
     if (m.version !== i + 1)

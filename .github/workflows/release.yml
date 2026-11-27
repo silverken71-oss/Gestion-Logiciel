@@ -1,0 +1,133 @@
+# Publication (§1.1) : exécutable unique + installateur par plateforme, sur runners natifs.
+# Les installateurs ne sont PAS signés (signature Authenticode / Developer ID reportée par décision
+# du client) : voir docs/guide-installation.md (SmartScreen, Gatekeeper).
+#
+# Prérequis Windows : variable de dépôt WINSW_SHA256 = empreinte SHA-256 de WinSW-x64.exe v2.12.0
+# (vérifiée avant utilisation ; le build échoue si elle est absente ou fausse).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WINSW_VERSION: v2.12.0
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-latest, arch: x64 }
+          - { name: macos-x64, os: macos-13, arch: x64 }
+          - { name: macos-arm64, os: macos-14, arch: arm64 }
+          - { name: linux-x64, os: ubuntu-latest, arch: x64 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24.x'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run check:no-native
+      - run: npm run lint && npm run typecheck && npm test
+
+      # Exécutable unique pour la plateforme du runner + vérification de démarrage.
+      - name: Exécutable (SEA)
+        run: npm run build:sea
+
+      - name: Version
+        id: version
+        shell: bash
+        run: echo "value=$(node -p "require('./server/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # --- Windows : WinSW épinglé + Inno Setup ---
+      - name: Installateur Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINSW_SHA256: ${{ vars.WINSW_SHA256 }}
+        run: |
+          if (-not $env:WINSW_SHA256) { throw 'Variable de dépôt WINSW_SHA256 manquante.' }
+          New-Item -ItemType Directory -Force packaging/windows/vendor | Out-Null
+          $exe = 'packaging/windows/vendor/WinSW-x64.exe'
+          Invoke-WebRequest "https://github.com/winsw/winsw/releases/download/$env:WINSW_VERSION/WinSW-x64.exe" -OutFile $exe
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $env:WINSW_SHA256.ToUpper()) { throw 'Empreinte WinSW inattendue.' }
+          choco install innosetup --no-progress -y
+          Push-Location packaging/windows
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.version.outputs.value }}" installer.iss
+          Pop-Location
+
+      # --- macOS : .pkg par architecture ---
+      - name: Paquet macOS
+        if: runner.os == 'macOS'
+        run: bash packaging/macos/build-pkg.sh "${{ steps.version.outputs.value }}" "${{ matrix.arch }}"
+
+      # --- Linux : archive (binaire + unité systemd + install.sh) ---
+      - name: Archive Linux
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          dir="gestion-stock-${{ steps.version.outputs.value }}-linux-${{ matrix.arch }}"
+          mkdir -p "$dir"
+          cp packaging/sea/dist/gestion-stock packaging/linux/gestion-stock.service packaging/linux/install.sh "$dir/"
+          tar -czf "packaging/sea/dist/$dir.tar.gz" "$dir"
+
+      - name: Somme de contrôle
+        shell: bash
+        run: |
+          cd packaging/sea/dist
+          for f in GestionStock-* gestion-stock-*.tar.gz; do
+            [ -f "$f" ] && (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") > "$f.sha256"
+          done
+          ls -l
+
+      # Version à épingler par empreinte de commit (Dependabot met à jour les actions).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gestion-stock-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            packaging/sea/dist/GestionStock-*
+            packaging/sea/dist/gestion-stock-*.tar.gz
+            packaging/sea/dist/*.sha256
+
+  # Image Docker : construction de contrôle (non publiée ici).
+  docker:
+    name: docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: docker build -f packaging/docker/Dockerfile -t gestion-stock:ci .
+
+  release:
+    name: Publication
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, docker]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Version publiée
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" artifacts/* \
+            --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --generate-notes
