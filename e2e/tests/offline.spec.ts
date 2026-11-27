@@ -8,11 +8,14 @@ import { expect, test, type ConsoleMessage } from '@playwright/test';
 
 /**
  * Mode hors ligne de bout en bout (CSP Trusted Types incluse) : installation, connexion, service
- * worker actif, puis arrêt du serveur et rechargement. Prérequis : `npm run build` (web/dist).
+ * worker actif, puis arrêt du serveur et rechargement. RT2-01 : la consultation hors ligne exige
+ * le mot de passe (vérifié localement par déchiffrement) et IndexedDB ne contient rien en clair.
+ * Prérequis : `npm run build` (web/dist).
  * Le serveur est lancé par le test (HTTP sur la boucle locale, autorisé par WP10 = contexte sécurisé ; HTTPS sur un port libre), données temporaires.
  */
 const SERVER_DIR = fileURLToPath(new URL('../../server', import.meta.url));
 const PASSWORD = 'Un-mot-de-passe-solide-2026!';
+const PRODUCT = 'Morphine-E2E-confidentiel';
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -110,14 +113,62 @@ test('installation, service worker actif puis consultation hors ligne', async ({
     await page.getByLabel(/J’ai imprimé ou noté le code/).check();
     await page.getByRole('button', { name: 'Accéder au logiciel' }).click();
 
-    // Connexion si l'installation ne connecte pas d'office.
-    const login = page.getByLabel('Identifiant', { exact: true });
-    if (await login.isVisible({ timeout: 5_000 }).catch(() => false)) {
-      await login.fill('dr.martin');
-      await page.getByLabel('Mot de passe', { exact: true }).fill(PASSWORD);
-      await page.getByRole('button', { name: /Se connecter/ }).click();
-    }
     await expect(page.getByRole('heading', { name: 'Bonjour Dr Martin' })).toBeVisible();
+
+    // Un produit (nom repérable) via l'API, puis déconnexion : la clé du cache hors ligne n'est
+    // dérivée qu'à une connexion avec saisie du mot de passe.
+    await page.evaluate(async (name) => {
+      const me = (await (await fetch('/api/v1/auth/me')).json()) as { csrfToken: string };
+      const headers = { 'content-type': 'application/json', 'x-csrf-token': me.csrfToken };
+      let cats = (await (await fetch('/api/v1/categories')).json()) as Array<{ id: number }>;
+      if (cats.length === 0) {
+        await fetch('/api/v1/categories', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            name: 'Soins',
+            defaultTracksLot: false,
+            defaultExpiryRequired: false,
+          }),
+        });
+        cats = (await (await fetch('/api/v1/categories')).json()) as Array<{ id: number }>;
+      }
+      const res = await fetch('/api/v1/products', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ name, categoryId: cats[0]!.id }),
+      });
+      if (res.status !== 201) throw new Error(`Création du produit : ${res.status}`);
+    }, PRODUCT);
+    await page.getByRole('button', { name: 'Se déconnecter' }).first().click();
+    await page.getByLabel(/^Identifiant/).fill('dr.martin');
+    await page.getByLabel(/^Mot de passe/).fill(PASSWORD);
+    await page.getByRole('button', { name: /Se connecter/ }).click();
+    await expect(page.getByRole('heading', { name: 'Bonjour Dr Martin' })).toBeVisible();
+
+    // Instantané enregistré (chiffré) après la connexion.
+    const vaultText = (): Promise<string> =>
+      page.evaluate(
+        () =>
+          new Promise<string>((resolve, reject) => {
+            const req = indexedDB.open('gs-offline');
+            req.onerror = () => reject(new Error('IndexedDB'));
+            req.onsuccess = () => {
+              const db = req.result;
+              if (!db.objectStoreNames.contains('vault')) return resolve('');
+              const all = db.transaction('vault').objectStore('vault').getAll();
+              all.onsuccess = () =>
+                resolve(
+                  JSON.stringify(all.result, (_k, v: unknown) =>
+                    v instanceof Uint8Array || v instanceof ArrayBuffer
+                      ? new TextDecoder('latin1').decode(v)
+                      : v,
+                  ),
+                );
+            };
+          }),
+      );
+    await expect.poll(vaultText, { timeout: 15_000 }).toContain('"ciphertext"');
 
     // Service worker installé, puis page rechargée sous son contrôle.
     await page.evaluate(() => navigator.serviceWorker.ready);
@@ -126,15 +177,48 @@ test('installation, service worker actif puis consultation hors ligne', async ({
       .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
       .toBe(true);
     await expect(page.getByRole('heading', { name: 'Bonjour Dr Martin' })).toBeVisible();
-    // L'instantané hors ligne est stocké après la connexion.
-    await page.waitForTimeout(1_500);
     expect(problems.filter((p) => /Trusted|Content Security Policy|CSP/i.test(p))).toEqual([]);
 
-    // Serveur coupé : le bandeau et les données restent affichés.
+    // Aucune donnée de stock en clair dans IndexedDB (ni nom de produit, ni emplacement).
+    const stored = await vaultText();
+    expect(stored).toContain('"username":"dr.martin"');
+    expect(stored).not.toContain(PRODUCT);
+    expect(stored).not.toContain('Cabinet du test');
+    expect(stored).not.toContain('Dr Martin');
+    expect(stored).not.toContain(PASSWORD);
+    // La v1 (stores en clair) n'existe plus.
+    expect(
+      await page.evaluate(
+        () =>
+          new Promise<string[]>((resolve) => {
+            const req = indexedDB.open('gs-offline');
+            req.onsuccess = () => resolve(Array.from(req.result.objectStoreNames));
+          }),
+      ),
+    ).toEqual(['vault']);
+
+    // Serveur coupé : écran de déverrouillage, aucune donnée sans mot de passe.
     await stopServer(server);
     await page.reload();
-    await expect(page.getByText(/Hors ligne — données du/)).toBeVisible({ timeout: 30_000 });
+    await expect(
+      page.getByRole('heading', { name: 'Déverrouiller la consultation hors ligne' }),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByLabel(/^Identifiant/)).toHaveValue('dr.martin');
+    await expect(page.getByText(PRODUCT)).toHaveCount(0);
+
+    // Mauvais mot de passe : refusé.
+    await page.getByLabel(/^Mot de passe/).fill('mauvais-mot-de-passe');
+    await page.getByRole('button', { name: /^Déverrouiller/ }).click();
+    await expect(page.getByText('Identifiant ou mot de passe incorrect.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Bonjour Dr Martin' })).toHaveCount(0);
+
+    // Bon mot de passe : bandeau et données en lecture seule.
+    await page.getByLabel(/^Mot de passe/).fill(PASSWORD);
+    await page.getByRole('button', { name: /^Déverrouiller/ }).click();
+    await expect(page.getByText(/Hors ligne — données du/)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('heading', { name: 'Bonjour Dr Martin' })).toBeVisible();
+    await page.getByRole('link', { name: 'Produits' }).first().click();
+    await expect(page.getByText(PRODUCT)).toBeVisible();
     expect(problems.filter((p) => /Trusted|Content Security Policy|CSP/i.test(p))).toEqual([]);
   } finally {
     await context.close();

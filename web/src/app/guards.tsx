@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router';
 import { Banner } from '../design/components/Banner.js';
 import { Button } from '../design/components/Button.js';
 import { LoadingState } from '../design/components/LoadingState.js';
+import { OfflineUnlockScreen } from '../offline/OfflineUnlockScreen.js';
 import { useSession } from '../session/session-context.js';
 import { AuthLayout } from './AuthLayout.js';
 
@@ -16,6 +17,9 @@ export function safeReturnPath(value: unknown): string {
 
 function BootScreen(): ReactElement {
   const { state, retry } = useSession();
+  if (state.status === 'offline-locked') {
+    return <OfflineUnlockScreen username={state.username} fetchedAt={state.fetchedAt} />;
+  }
   if (state.status === 'unreachable') {
     return (
       <AuthLayout title="Serveur injoignable">
@@ -43,7 +47,13 @@ function BootScreen(): ReactElement {
 export function RequireAuth({ children }: { children: ReactNode }): ReactElement {
   const { state } = useSession();
   const location = useLocation();
-  if (state.status === 'loading' || state.status === 'unreachable') return <BootScreen />;
+  if (
+    state.status === 'loading' ||
+    state.status === 'unreachable' ||
+    state.status === 'offline-locked'
+  ) {
+    return <BootScreen />;
+  }
   if (state.status === 'needs-setup') return <Navigate to="/installation" replace />;
   if (state.status === 'anonymous') {
     const from = `${location.pathname}${location.search}`;
@@ -78,7 +88,13 @@ export function RequireAdmin({ children }: { children: ReactNode }): ReactElemen
 export function PublicOnly({ children }: { children: ReactNode }): ReactElement {
   const { state } = useSession();
   const location = useLocation();
-  if (state.status === 'loading' || state.status === 'unreachable') return <BootScreen />;
+  if (
+    state.status === 'loading' ||
+    state.status === 'unreachable' ||
+    state.status === 'offline-locked'
+  ) {
+    return <BootScreen />;
+  }
   if (state.status === 'needs-setup') return <Navigate to="/installation" replace />;
   if (state.status === 'authenticated') {
     // Juste après la connexion : retour à la page demandée avant la redirection.
