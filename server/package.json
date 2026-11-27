@@ -1,0 +1,19 @@
+{
+  "name": "@gestion-stock/server",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "description": "Serveur HTTP (Fastify) et base SQLite (node:sqlite)",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@gestion-stock/shared": "0.1.0",
+    "fastify": "5.12.8",
+    "zod": "4.6.7"
+  }
+}
