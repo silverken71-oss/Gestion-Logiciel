@@ -1,0 +1,76 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 32px;
+  padding: 2px var(--space-3) 2px var(--space-2);
+  border: 2px solid var(--fg);
+  border-radius: var(--radius-full);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.large {
+  min-height: 40px;
+  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-3);
+  font-size: var(--text-md);
+}
+
+.ok {
+  --fg: var(--color-ok);
+  --bg: var(--color-ok-bg);
+}
+
+.low,
+.warning {
+  --fg: var(--color-low);
+  --bg: var(--color-low-bg);
+}
+
+.expiring {
+  --fg: var(--color-expiring);
+  --bg: var(--color-expiring-bg);
+}
+
+.out,
+.expired,
+.critical {
+  --fg: var(--color-critical);
+  --bg: var(--color-critical-bg);
+}
+
+.info {
+  --fg: var(--color-info);
+  --bg: var(--color-info-bg);
+}
+
+.cold {
+  --fg: var(--color-cold);
+  --bg: var(--color-cold-bg);
+}
+
+.narcotic,
+.neutral {
+  --fg: var(--color-neutral);
+  --bg: var(--color-neutral-bg);
+}
+
+/* Stupéfiant : bandeau texte marqué (§7), lisible en noir et blanc. */
+.narcotic {
+  border-style: double;
+  border-width: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+@media print {
+  .badge {
+    border-color: #000;
+    background: #fff;
+    color: #000;
+  }
+}

@@ -1,12 +1,38 @@
-import type { ReactElement } from 'react';
-import { routes } from '@gestion-stock/shared';
+import type { ReactElement, ReactNode } from 'react';
+import { ApiProvider } from './api/api-context.js';
+import { api, type ApiClient } from './api/client.js';
+import { BrowserRouter } from 'react-router';
+import { ErrorBoundary } from './app/ErrorBoundary.js';
+import { ToastProvider } from './design/components/Toast.js';
+import { AppRoutes } from './router.js';
+import { SessionProvider } from './session/session-context.js';
 
-/** Squelette WP0 : l'interface (design system, routeur, écrans) est livrée par WP8/WP9. */
-export function App(): ReactElement {
+/** Racine de l'application : erreurs, session, notifications, routes. */
+export function App({ client = api }: { client?: ApiClient }): ReactElement {
   return (
-    <main>
-      <h1>Gestion du stock</h1>
-      <p>Socle technique en place : {Object.keys(routes).length} routes d’API déclarées.</p>
-    </main>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <AppProviders client={client}>
+          <AppRoutes />
+        </AppProviders>
+      </BrowserRouter>
+    </ErrorBoundary>
+  );
+}
+
+/** Fournisseurs communs (réutilisés par les tests avec un routeur en mémoire). */
+export function AppProviders({
+  client,
+  children,
+}: {
+  client: ApiClient;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <ApiProvider client={client}>
+      <SessionProvider>
+        <ToastProvider>{children}</ToastProvider>
+      </SessionProvider>
+    </ApiProvider>
   );
 }
