@@ -586,7 +586,7 @@ Attaquants : appareil quelconque du LAN (Wi-Fi invité, PC compromis), utilisate
 Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self';
   img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; media-src 'self' blob:;
   manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none';
-  require-trusted-types-for 'script'; trusted-types 'none'; upgrade-insecure-requests
+  require-trusted-types-for 'script'; trusted-types gs-sw; upgrade-insecure-requests
 Strict-Transport-Security: max-age=31536000
 X-Content-Type-Options: nosniff
 Referrer-Policy: no-referrer
