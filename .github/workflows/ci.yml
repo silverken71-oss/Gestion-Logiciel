@@ -1,0 +1,60 @@
+# Intégration continue (§5.14, §8) : lint, types, tests et audit des dépendances
+# sur les trois systèmes serveur visés (EF-100), avec Node 22 et Node 24.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: ['22.x', '24.x']
+    steps:
+      # Actions épinglées par empreinte de commit (chaîne d'approvisionnement).
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      # .npmrc impose ignore-scripts=true ; le lockfile fait foi.
+      - run: npm ci --ignore-scripts
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Construction de la SPA
+        run: npm run build -w web
+
+  audit:
+    name: Audit des dépendances
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24.x'
+      - name: Vulnérabilités des dépendances de production (bloquant)
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Vulnérabilités des outils de développement (rapport)
+        run: npm audit --audit-level=high || true
+      - name: Signatures et provenance du registre
+        run: npm ci --ignore-scripts && npm audit signatures
