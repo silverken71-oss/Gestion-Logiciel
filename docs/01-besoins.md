@@ -437,3 +437,9 @@ Règles : max 4 couleurs sémantiques ; pas de graphique complexe ; texte ≥ 16
 - EF-112 : Le trafic distant est chiffré de bout en bout (TLS) via un tunnel sortant établi par le logiciel (aucune ouverture de port sur la box).
 - EF-113 : À distance : double authentification obligatoire (TOTP ou clé d'accès/passkey), appairage des appareils autorisés par QR code affiché dans le logiciel, révocation d'un appareil en un clic, limitation de débit renforcée, journal des connexions distantes, alerte e-mail à chaque nouvel appareil.
 - EF-114 : Si le module distant est désactivé ou en panne, le fonctionnement local n'est pas affecté.
+
+### 8.7 Décisions du client — phase 2 (27/11/2026)
+
+1. Ordre : **cœur d'abord** (stocks, lots, alertes, scan, exports, hors ligne, sécurité + red team), puis accès distant et installateurs.
+2. Accès distant : **doit rester 100 % gratuit** pour chaque cabinet (diffusion gratuite). La solution Tailscale Funnel n'est retenue que si elle est gratuite pour un usage professionnel ; sinon étudier une alternative gratuite en phase 2.
+3. Signature macOS : reportée (procédure documentée d'ouverture manuelle).
