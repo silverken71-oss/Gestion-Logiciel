@@ -3,6 +3,7 @@
  * `buildApp({ channel })` : deux instances (LAN, distant) peuvent partager base et services ;
  * le canal est fixé ici par le listener, jamais par un en-tête (§10.2).
  */
+import { dirname } from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import type { Channel } from '@gestion-stock/shared';
 import type { DbConnection } from './db/connection.js';
@@ -10,6 +11,8 @@ import { createReader, createWithTx, type Tx, type WithTx } from './db/tx.js';
 import type { Keystore } from './crypto/keystore.js';
 import { createAuditService, type AuditService } from './modules/audit/service.js';
 import { createAlertsService, type AlertsService } from './modules/alerts/service.js';
+import { createEmailService, type EmailService } from './modules/email/service.js';
+import type { MailSender } from './modules/email/transport.js';
 import { installErrorHandlers } from './http/errors.js';
 import {
   installRouteGuard,
@@ -17,6 +20,7 @@ import {
   type SecurityHooks,
 } from './http/register-route.js';
 import { registerCoreRoutes } from './http/core-routes.js';
+import { installHttpSecurity, type AuthOptions } from './http/security.js';
 import { modules as defaultModules, type ModuleRegistrar } from './modules/index.js';
 import { systemClock, type Clock } from './types.js';
 
@@ -30,7 +34,10 @@ export interface AppDeps {
   clock: Clock;
   audit: AuditService;
   alerts: AlertsService;
+  email: EmailService;
   channel: Channel;
+  /** Répertoire de données (`keys/`, `backups/`, `tmp/`, …) ; défaut : dossier de la base. */
+  dataDir: string;
 }
 
 export interface BuildAppOptions {
@@ -39,12 +46,20 @@ export interface BuildAppOptions {
   keystore: Keystore;
   clock?: Clock;
   channel?: Channel;
+  dataDir?: string;
   logger?: FastifyServerOptions['logger'];
+  /** Points d'extension de sécurité ; défaut : sessions réelles, CSRF/Origin (WP1). */
   security?: SecurityHooks;
+  /** Gardes réseau, limiteurs, hachage, jeton d'installation (WP1). */
+  auth?: AuthOptions;
   /** Modules à enregistrer (défaut : `modules/index.ts`). */
   modules?: readonly ModuleRegistrar[];
   /** Surcharge de services (tests ou WP4 pour `alerts`). */
-  services?: Partial<Pick<AppDeps, 'audit' | 'alerts'>>;
+  services?: Partial<Pick<AppDeps, 'audit' | 'alerts' | 'email'>>;
+  /** Émetteur SMTP (tests : en mémoire). Défaut : nodemailer. */
+  mailSender?: MailSender;
+  /** URL du logiciel sur le LAN, citée dans le récapitulatif e-mail. */
+  baseUrl?: string;
 }
 
 declare module 'fastify' {
@@ -81,27 +96,46 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     requestTimeout: 30_000,
     connectionTimeout: 10_000,
     trustProxy: false,
+    onProtoPoisoning: 'error',
+    onConstructorPoisoning: 'error',
     exposeHeadRoutes: false,
     return503OnClosing: true,
     routerOptions: { caseSensitive: true, ignoreTrailingSlash: false, maxParamLength: 200 },
   });
 
+  const withTx = createWithTx(options.db);
+  const read = createReader(options.db);
+  const audit =
+    options.services?.audit ?? createAuditService({ keystore: options.keystore, clock });
   const deps: AppDeps = {
     db: options.db,
-    withTx: createWithTx(options.db),
-    read: createReader(options.db),
+    withTx,
+    read,
     keystore: options.keystore,
     clock,
-    audit: options.services?.audit ?? createAuditService({ keystore: options.keystore, clock }),
-    alerts: options.services?.alerts ?? createAlertsService(),
+    audit,
+    alerts: options.services?.alerts ?? createAlertsService({ clock }),
+    email:
+      options.services?.email ??
+      createEmailService({
+        withTx,
+        read,
+        keystore: options.keystore,
+        clock,
+        audit,
+        ...(options.mailSender ? { sender: options.mailSender } : {}),
+        baseUrl: options.baseUrl ?? null,
+      }),
     channel,
+    dataDir: options.dataDir ?? dirname(options.db.path),
   };
   app.decorate('deps', deps);
-  setRegisterOptions(app, { channel, security: options.security ?? {} });
+  const httpSecurity = installHttpSecurity(app, deps, options.auth);
+  setRegisterOptions(app, { channel, security: options.security ?? httpSecurity.hooks });
 
   // JSON uniquement, plus CSV (import) et flux binaire (restauration) sur leurs routes dédiées.
   app.removeContentTypeParser('text/plain');
-  app.addContentTypeParser('text/csv', { parseAs: 'string' }, (_req, body, done) => {
+  app.addContentTypeParser('text/csv', { parseAs: 'buffer' }, (_req, body, done) => {
     done(null, body);
   });
   app.addContentTypeParser('application/octet-stream', (_req, payload, done) => {

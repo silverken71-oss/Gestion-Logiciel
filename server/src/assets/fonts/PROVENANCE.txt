@@ -1,0 +1,9 @@
+Atkinson Hyperlegible (Braille Institute of America), licence SIL Open Font License 1.1 (OFL.txt).
+
+Fichiers : atkinson-hyperlegible-latin-{400,700}-normal.woff, sous-ensemble « latin »
+(couvre le français : accents, œ, €, guillemets typographiques), copiés depuis le paquet npm
+@fontsource/atkinson-hyperlegible 5.3.0 (fichiers non modifiés). Le paquet n'est PAS une
+dépendance du projet : seuls ces fichiers sont versionnés.
+
+Utilisés par server/src/export/pdf.ts (pdfkit/fontkit lit le WOFF et embarque un sous-ensemble
+de glyphes dans chaque PDF). Exécutable unique : à déclarer comme assets SEA (§1.1).
