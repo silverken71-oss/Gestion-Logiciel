@@ -96,6 +96,9 @@ function assertDeclared(def: AnyRouteDef): void {
   if (!ACCESS_LEVELS.includes(def.access)) {
     throw new Error(`Route ${def.method} ${def.path} sans accès valide (refus par défaut)`);
   }
+  if (def.tracedRead === true && def.method !== 'GET') {
+    throw new Error(`Route ${def.method} ${def.path} : « lecture tracée » réservée aux GET`);
+  }
 }
 
 function mediaType(request: FastifyRequest): string | undefined {
