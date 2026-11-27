@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { useApi } from '../api/api-context.js';
 import { onSessionEnded } from '../session/session-events.js';
-import { useSession } from '../session/session-context.js';
+import { isOfflineSession, useSession } from '../session/session-context.js';
 import { ConnectivityMonitor, type ConnectivityState } from './connectivity.js';
 import { computeLocalAlerts, createLocalLookup, type LocalLookup } from './local-lookup.js';
 import { createDefaultStore, type StoredSnapshot } from './store.js';
@@ -75,7 +75,7 @@ export function OfflineProvider({
   monitor: monitorProp,
 }: OfflineProviderProps): ReactElement {
   const client = useApi();
-  const { state } = useSession();
+  const { state, retry } = useSession();
   const cacheRef = useRef<OfflineCache | null>(cacheProp ?? null);
   cacheRef.current ??= new OfflineCache({ store: createDefaultStore() });
   const cache = cacheRef.current;
@@ -88,8 +88,15 @@ export function OfflineProvider({
   const [now, setNow] = useState(() => new Date());
 
   const userId = state.status === 'authenticated' ? state.me.user.id : null;
+  const displayName = state.status === 'authenticated' ? state.me.user.displayName : undefined;
+  const offlineSession = isOfflineSession(state);
   const enabled = state.status === 'authenticated' ? state.me.publicSettings.offlineEnabled : true;
-  const canSync = userId !== null && enabled;
+  const canSync = userId !== null && enabled && !offlineSession;
+
+  // Session ouverte hors ligne : dès que le serveur répond, on rétablit la vraie session.
+  useEffect(() => {
+    if (offlineSession && mode === 'online') retry();
+  }, [offlineSession, mode, retry]);
 
   useEffect(() => monitor.subscribe(setMode), [monitor]);
   useEffect(() => {
@@ -126,8 +133,8 @@ export function OfflineProvider({
       await cache.clear();
       return;
     }
-    await refreshSnapshot(client, cache, userId);
-  }, [client, cache, userId, enabled]);
+    await refreshSnapshot(client, cache, userId, displayName);
+  }, [client, cache, userId, enabled, displayName]);
 
   useEffect(() => {
     if (userId !== null && !enabled) void cache.clear();

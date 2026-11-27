@@ -53,7 +53,7 @@ export class OfflineCache {
   async write(
     userId: number,
     snapshot: OfflineSnapshot,
-    etag?: string | null,
+    extra: { etag?: string | null; displayName?: string } = {},
   ): Promise<StoredSnapshot> {
     const current = await this.store.load();
     if (
@@ -67,7 +67,8 @@ export class OfflineCache {
         userId,
         instanceId: snapshot.instanceId,
         fetchedAt: snapshot.generatedAt,
-        ...(etag ? { etag } : {}),
+        ...(extra.etag ? { etag: extra.etag } : {}),
+        ...(extra.displayName ? { displayName: extra.displayName } : {}),
       },
     };
     await this.store.save(record);
@@ -75,10 +76,14 @@ export class OfflineCache {
   }
 
   /** 304 : contenu inchangé, l'instantané reste valable ; sa date de fraîcheur est renouvelée. */
-  async touch(record: StoredSnapshot): Promise<StoredSnapshot> {
+  async touch(record: StoredSnapshot, displayName?: string): Promise<StoredSnapshot> {
     const renewed: StoredSnapshot = {
       snapshot: record.snapshot,
-      meta: { ...record.meta, fetchedAt: this.now().toISOString() },
+      meta: {
+        ...record.meta,
+        fetchedAt: this.now().toISOString(),
+        ...(displayName ? { displayName } : {}),
+      },
     };
     await this.store.save(renewed);
     return renewed;
@@ -99,6 +104,7 @@ export async function refreshSnapshot(
   client: Pick<ApiClient, 'callConditional'>,
   cache: OfflineCache,
   userId: number,
+  displayName?: string,
 ): Promise<RefreshResult> {
   const current = await cache.read(userId);
   let raw: unknown;
@@ -108,7 +114,7 @@ export async function refreshSnapshot(
     if (res.notModified) {
       // 304 sans cache local lisible est impossible (aucun If-None-Match envoyé) : on réessaie à vide.
       if (!current) throw new ApiError('UNEXPECTED_RESPONSE', 304);
-      return { status: 'unchanged', record: await cache.touch(current) };
+      return { status: 'unchanged', record: await cache.touch(current, displayName) };
     }
     raw = res.data;
     etag = res.etag;
@@ -122,7 +128,10 @@ export async function refreshSnapshot(
   }
   const parsed = OfflineSnapshot.safeParse(raw);
   if (!parsed.success) throw new ApiError('UNEXPECTED_RESPONSE', 200);
-  return { status: 'updated', record: await cache.write(userId, parsed.data, etag) };
+  return {
+    status: 'updated',
+    record: await cache.write(userId, parsed.data, { etag, displayName }),
+  };
 }
 
 export interface SyncSchedulerOptions {
@@ -146,5 +155,56 @@ export function startSyncScheduler(options: SyncSchedulerOptions): () => void {
   return () => {
     clearInterval(timer);
     doc.removeEventListener('visibilitychange', onVisibility);
+  };
+}
+
+/**
+ * Identité minimale pour démarrer hors ligne quand le serveur est injoignable dès l'ouverture :
+ * dernier instantané valide du poste. Rôle « utilisateur » (aucun écran d'administration) et
+ * jeton CSRF vide : aucune écriture n'est possible (garde d'écriture) tant que le serveur ne
+ * répond pas.
+ */
+export const OFFLINE_CSRF_MARKER = '';
+
+export function offlineIdentity(record: StoredSnapshot): {
+  user: {
+    id: number;
+    username: string;
+    displayName: string;
+    role: 'user';
+    mustChangePassword: false;
+    lastLoginAt: null;
+  };
+  csrfToken: string;
+  publicSettings: {
+    cabinetName: string;
+    timezone: string;
+    expiryTiers: number[];
+    defaultKitPeriodDays: number;
+    soundFeedback: boolean;
+    offlineEnabled: true;
+  };
+  idleTimeoutSec: number;
+} {
+  const { snapshot, meta } = record;
+  return {
+    user: {
+      id: meta.userId,
+      username: '',
+      displayName: meta.displayName ?? 'Session hors ligne',
+      role: 'user',
+      mustChangePassword: false,
+      lastLoginAt: null,
+    },
+    csrfToken: OFFLINE_CSRF_MARKER,
+    publicSettings: {
+      cabinetName: snapshot.cabinetName,
+      timezone: snapshot.timezone,
+      expiryTiers: snapshot.expiryTiers,
+      defaultKitPeriodDays: snapshot.kitDefaults.defaultKitPeriodDays,
+      soundFeedback: false,
+      offlineEnabled: true,
+    },
+    idleTimeoutSec: 24 * 60 * 60,
   };
 }

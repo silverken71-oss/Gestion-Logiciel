@@ -3,10 +3,11 @@ import '../test/dom.js';
 import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OfflineSnapshot } from '@gestion-stock/shared/schemas/offline';
+import { ApiClient } from '../api/client.js';
 import { ApiProvider } from '../api/api-context.js';
 import { ApiError } from '../api/errors.js';
 import { fakeApi, meBody, ok } from '../test/fake-api.js';
-import { SessionProvider } from '../session/session-context.js';
+import { SessionProvider, useSession } from '../session/session-context.js';
 import { emitSessionEnded } from '../session/session-events.js';
 import { ConnectivityMonitor } from './connectivity.js';
 import { computeLocalAlerts, createLocalLookup } from './local-lookup.js';
@@ -262,5 +263,54 @@ describe('intégration : bandeau, garde d’écriture et effacement à la décon
     );
     emitSessionEnded('revoked');
     await waitFor(async () => expect(await store.load()).toBeNull());
+  });
+});
+
+describe('démarrage hors ligne (serveur injoignable dès l’ouverture)', () => {
+  it('ouvre une session limitée avec bandeau et données, sans écriture possible', async () => {
+    const store = new MemoryOfflineStore();
+    const cache = new OfflineCache({ store, now: () => new Date('2026-11-21T09:00:00Z') });
+    await cache.write(1, SNAPSHOT, { displayName: 'Dr Martin' });
+    const client = new ApiClient({
+      fetch: () => Promise.reject(new TypeError('Failed to fetch')),
+    });
+    const monitor = new ConnectivityMonitor(() => Promise.resolve(false));
+    function Who() {
+      const g = useWriteGuard();
+      return <p>{g.disabled ? 'écriture bloquée' : 'écriture permise'}</p>;
+    }
+    render(
+      <ApiProvider client={client}>
+        <SessionProvider offlineCache={cache}>
+          <OfflineProvider cache={cache} monitor={monitor}>
+            <OfflineBanner />
+            <Who />
+          </OfflineProvider>
+        </SessionProvider>
+      </ApiProvider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain('Hors ligne — données du'),
+    );
+    expect(screen.getByText('écriture bloquée')).toBeTruthy();
+    monitor.dispose();
+  });
+
+  it('reste « injoignable » sans instantané local', async () => {
+    const cache = new OfflineCache({ store: new MemoryOfflineStore() });
+    const client = new ApiClient({
+      fetch: () => Promise.reject(new TypeError('Failed to fetch')),
+    });
+    function State() {
+      return <p>{useSession().state.status}</p>;
+    }
+    render(
+      <ApiProvider client={client}>
+        <SessionProvider offlineCache={cache}>
+          <State />
+        </SessionProvider>
+      </ApiProvider>,
+    );
+    await waitFor(() => expect(screen.getByText('unreachable')).toBeTruthy());
   });
 });
