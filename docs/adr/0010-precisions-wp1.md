@@ -30,8 +30,9 @@
    `IMMUTABLE`). Auto-anonymisation → 409 `CONFLICT`. Identifiant déjà pris → 409 `CONFLICT`.
 7. **Installation** : jeton exigé hors boucle locale ET sur le canal distant ; sans magasin de
    jeton configuré, seule l'installation locale est possible. Les clés de sauvegarde sont confiées
-   à WP7 via `setBackupKeyInitializer(app, (code) => Promise<(tx) => void>)` (préparation scrypt
-   hors transaction, application dans la transaction de l'installation).
+   à WP7 via `setBackupKeyInitializer(app, () => Promise<{ recoveryCode, apply(tx, userId, now) }>)`
+   (`prepareRecoveryMaterial()` hors transaction, `storeRecoveryMaterial(tx, …)` dans la
+   transaction de l'installation) ; le code renvoyé par `/setup` est celui de WP7.
 8. **CLI** (`server/src/cli.ts`) : `print-setup-token` et `reset-admin <identifiant>` (compte admin
    uniquement ; réactive, déverrouille, révoque les sessions ; audit `USER_PASSWORD_RESET`
    `{via:'cli'}`). Base attendue : `<data-dir>/stock.db`. `start`, `version`, `verify-backup`

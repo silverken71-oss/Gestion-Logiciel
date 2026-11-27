@@ -152,14 +152,18 @@ describe('premier démarrage', () => {
   it('appelle l’initialiseur des clés de sauvegarde (WP7) avec le code renvoyé', async () => {
     const a = await app();
     let seen: string | undefined;
-    setBackupKeyInitializer(a.app, (code) => {
-      seen = code;
-      return Promise.resolve((tx) => {
-        tx.run("UPDATE settings SET value_json = '\"pk\"' WHERE key = 'backup.publicKey'");
-      });
-    });
+    setBackupKeyInitializer(a.app, () =>
+      Promise.resolve({
+        recoveryCode: 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY',
+        apply: (tx, userId) => {
+          seen = String(userId);
+          tx.run("UPDATE settings SET value_json = '\"pk\"' WHERE key = 'backup.publicKey'");
+        },
+      }),
+    );
     const res = await post(a, body());
-    expect(seen).toBe(res.json().recoveryCode);
+    expect(res.json().recoveryCode).toBe('ABCDE-FGHIJ-KLMNO-PQRST-UVWXY');
+    expect(seen).toBe(String(res.json().user.id));
     expect(
       a.app.deps.read.get<{ v: string }>(
         "SELECT value_json AS v FROM settings WHERE key = 'backup.publicKey'",
