@@ -292,6 +292,10 @@ describe('RT-04 : dossier de copie externe restreint et audité', () => {
     dirs.push(d);
     return d;
   }
+  /** Dossier temporaire désigné par son chemin réel (macOS : /private/var…, Windows : noms longs). */
+  function realTmp(): string {
+    return realpathSync.native(tmp());
+  }
   async function put(t: TestApp, externalDir: string) {
     return t.app.inject({
       method: 'PUT',
@@ -308,12 +312,24 @@ describe('RT-04 : dossier de copie externe restreint et audité', () => {
 
   const posixOnly = process.platform === 'win32' ? it.skip : it;
 
-  posixOnly('refuse un lien symbolique (dossier ou parent) et audite le refus', async () => {
+  /** Crée un lien vers un dossier ; `false` si le système le refuse (Windows sans privilège). */
+  function tryLink(target: string, link: string): boolean {
+    try {
+      symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+      return true;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES')) return false;
+      throw err;
+    }
+  }
+
+  it('refuse un lien symbolique (dossier ou parent) et audite le refus', async (ctx) => {
     const { t } = await setup();
-    const real = tmp();
-    const holder = tmp();
+    const real = realTmp();
+    const holder = realTmp();
     const link = join(holder, 'lien');
-    symlinkSync(real, link, 'dir');
+    if (!tryLink(real, link)) ctx.skip();
     mkdirSync(join(real, 'sous'));
     for (const target of [link, join(link, 'sous')]) {
       const res = await put(t, target);
@@ -326,6 +342,32 @@ describe('RT-04 : dossier de copie externe restreint et audité', () => {
         externalDir: target,
       });
     }
+  });
+
+  it('régression RT-04 : un lien vers un dossier interdit est refusé', async (ctx) => {
+    const { t } = await setup();
+    const holder = realTmp();
+    const cases: [string, string][] = [
+      [join(holder, 'vers-donnees'), t.testDb.dir],
+      [
+        join(holder, 'vers-systeme'),
+        process.platform === 'win32' ? (process.env.SystemRoot ?? 'C:\\Windows') : '/etc',
+      ],
+    ];
+    for (const [link, target] of cases) {
+      if (!tryLink(target, link)) ctx.skip();
+      const res = await put(t, link);
+      expect(res.statusCode, link).toBe(400);
+      expect(['SYMLINK', 'SYSTEM_DIR', 'DATA_DIR']).toContain(lastFailure(t)?.reason);
+    }
+  });
+
+  it('accepte le chemin temporaire du système tel que saisi et enregistre le chemin réel', async () => {
+    const { t } = await setup();
+    const ext = tmp();
+    const res = await put(t, ext);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().externalDir).toBe(realpathSync.native(ext));
   });
 
   posixOnly('refuse les dossiers système, même inscriptibles', async () => {
@@ -363,24 +405,21 @@ describe('RT-04 : dossier de copie externe restreint et audité', () => {
     expect(isForbiddenSystemDir('/media', 'linux')).toBe(true);
   });
 
-  posixOnly(
-    'dossier remplacé par un lien après configuration : copie refusée et auditée',
-    async () => {
-      const { t } = await setup();
-      const ext = tmp();
-      expect((await put(t, ext)).statusCode).toBe(200);
-      const elsewhere = tmp();
-      rmSync(ext, { recursive: true });
-      symlinkSync(elsewhere, ext, 'dir');
-      await createBackup(t);
-      expect(readdirSync(elsewhere)).toEqual([]);
-      expect(lastFailure(t)).toMatchObject({ stage: 'external', error: 'UNSAFE_DIR:SYMLINK' });
-      const list = (await t.app.inject({ method: 'GET', url: `${API}/backups` })).json<
-        { location: string }[]
-      >();
-      expect(list.filter((f) => f.location === 'external')).toHaveLength(0);
-    },
-  );
+  it('dossier remplacé par un lien après configuration : copie refusée et auditée', async (ctx) => {
+    const { t } = await setup();
+    const ext = realTmp();
+    expect((await put(t, ext)).statusCode).toBe(200);
+    const elsewhere = realTmp();
+    rmSync(ext, { recursive: true });
+    if (!tryLink(elsewhere, ext)) ctx.skip();
+    await createBackup(t);
+    expect(readdirSync(elsewhere)).toEqual([]);
+    expect(lastFailure(t)).toMatchObject({ stage: 'external', error: 'UNSAFE_DIR:SYMLINK' });
+    const list = (await t.app.inject({ method: 'GET', url: `${API}/backups` })).json<
+      { location: string }[]
+    >();
+    expect(list.filter((f) => f.location === 'external')).toHaveLength(0);
+  });
 });
 
 describe('restauration', () => {
