@@ -167,7 +167,7 @@ describe('gestion des utilisateurs (admin)', () => {
     const list = (await call('GET', '/users')).json<{ id: number }[]>();
     const row = list.find((u) => u.id === id);
     expect(row).toMatchObject({
-      username: `ancien-${id}`,
+      username: `#ancien-${id}`,
       displayName: `Ancien utilisateur #${id}`,
       isActive: false,
       isAnonymized: true,
@@ -185,9 +185,27 @@ describe('gestion des utilisateurs (admin)', () => {
     const login = await t.request({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { username: `ancien-${id}`, password: PASSWORD },
+      payload: { username: `#ancien-${id}`, password: PASSWORD },
     });
     expect(login.statusCode).toBe(401);
+  });
+
+  it('RT-05 : anonymisation sans collision possible avec un identifiant existant', async () => {
+    const id = await t.createUser({ username: 'paul' });
+    // Un utilisateur réserve l'identifiant que l'ancien schéma aurait attribué.
+    await t.createUser({ username: `ancien-${id}` });
+    const res = await call('POST', `/users/${id}/anonymize`, { confirm: true });
+    expect(res.statusCode, res.body).toBe(204);
+    const row = (await call('GET', '/users')).json<{ id: number; username: string }[]>();
+    expect(row.find((u) => u.id === id)?.username).toBe(`#ancien-${id}`);
+    // Le préfixe réservé n'est pas saisissable : aucun compte ne peut le préempter.
+    const squat = await call('POST', '/users', {
+      username: `#ancien-${id + 1}`,
+      displayName: 'Squat',
+      role: 'user',
+      temporaryPassword: 'mot de passe temporaire',
+    });
+    expect(squat.statusCode).toBe(400);
   });
 
   it('export RGPD', async () => {

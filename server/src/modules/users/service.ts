@@ -178,7 +178,8 @@ export function createUsersService(deps: AppDeps, rt: AuthRuntime) {
           `UPDATE users SET username = ?, display_name = ?, password_hash = ?, is_active = 0,
              is_anonymized = 1, must_change_password = 0, failed_logins = 0, locked_until = NULL,
              updated_at = ? WHERE id = ?`,
-          [`ancien-${id}`, `Ancien utilisateur #${id}`, UNUSABLE_PASSWORD_HASH, now, id],
+          // RT-05 : préfixe `#` interdit dans les identifiants saisis → aucune collision possible.
+          [anonymizedUsername(id), `Ancien utilisateur #${id}`, UNUSABLE_PASSWORD_HASH, now, id],
         );
         const revoked = rt.sessions.revokeAllForUser(tx, id);
         // Les données de session (IP, navigateur) sont aussi des données personnelles.
@@ -215,4 +216,13 @@ export function createUsersService(deps: AppDeps, rt: AuthRuntime) {
       };
     },
   };
+}
+
+/**
+ * Identifiant d'un compte anonymisé (RT-05) : `#ancien-<id>`. Le `#` est refusé par le schéma
+ * `username` (lettres, chiffres, `._@-`) : aucun compte créé ne peut préempter cette valeur, et
+ * l'`id` étant unique, deux anonymisations ne se heurtent jamais.
+ */
+export function anonymizedUsername(id: number): string {
+  return `#ancien-${id}`;
 }
