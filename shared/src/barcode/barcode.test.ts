@@ -4,7 +4,7 @@ import { gs1CheckDigit, isValidGtin, parseBarcode, toGtin14 } from './index.js';
 describe('GTIN', () => {
   it('calcule la clé de contrôle', () => {
     expect(gs1CheckDigit('400638133393')).toBe(1);
-    // Attention WP5 : le GTIN de l'exemple EF-23 (03400912345678) a une clé erronée (attendue 6).
+    // Exemple EF-23 d'origine (03400912345678) : clé erronée, la bonne est 6 (corrigé dans docs/01-besoins.md).
     expect(gs1CheckDigit('0340091234567')).toBe(6);
     expect(isValidGtin('4006381333931')).toBe(true); // EAN-13 réel
     expect(isValidGtin('4006381333932')).toBe(false);
