@@ -101,7 +101,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   // JSON uniquement, plus CSV (import) et flux binaire (restauration) sur leurs routes dédiées.
   app.removeContentTypeParser('text/plain');
-  app.addContentTypeParser('text/csv', { parseAs: 'string' }, (_req, body, done) => {
+  app.addContentTypeParser('text/csv', { parseAs: 'buffer' }, (_req, body, done) => {
     done(null, body);
   });
   app.addContentTypeParser('application/octet-stream', (_req, payload, done) => {
