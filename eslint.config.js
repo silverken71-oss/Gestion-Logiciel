@@ -27,6 +27,7 @@ export default tseslint.config(
   {
     ignores: [
       '.claude/**',
+      'web/scripts/**',
       '**/node_modules/**',
       '**/dist/**',
       '**/coverage/**',
@@ -141,7 +142,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.js'],
+    // Configuration de build (Node) : le plugin du service worker lit le disque et calcule une empreinte.
+    files: ['web/vite.config.ts'],
+    rules: { 'no-restricted-imports': 'off' },
+  },
+  {
+    files: ['**/*.js', '**/*.mjs'],
     ...tseslint.configs.disableTypeChecked,
   },
 );
