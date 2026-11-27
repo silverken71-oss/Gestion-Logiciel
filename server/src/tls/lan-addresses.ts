@@ -75,6 +75,29 @@ export function certificateNames(options: CertNamesOptions = {}): CertNames {
   return { dns: [...dns].sort(), ips: [...ips].sort() };
 }
 
+const DNS_NAME =
+  /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
+ * Ajoute des noms déclarés par l'administrateur (`--extra-name`, `GS_EXTRA_NAMES`) : indispensable
+ * en conteneur, où l'adresse du serveur vue de l'extérieur n'est pas celle de ses interfaces.
+ * Seules les IP privées certifiables et les noms DNS valides sont retenus.
+ */
+export function withExtraNames(base: CertNames, extra: readonly string[]): CertNames {
+  const dns = new Set(base.dns);
+  const ips = new Set(base.ips);
+  for (const raw of extra) {
+    const value = raw.trim().toLowerCase();
+    if (isIPv4(value) || isIPv6(value)) {
+      const ip = canonicalIp(value);
+      if (isRfc1918(ip) || isUniqueLocalV6(ip)) ips.add(ip);
+    } else if (value.length <= 253 && DNS_NAME.test(value)) {
+      dns.add(value);
+    }
+  }
+  return { dns: [...dns].sort(), ips: [...ips].sort() };
+}
+
 export function sameNames(a: CertNames, b: CertNames): boolean {
   return a.dns.join('|') === b.dns.join('|') && a.ips.join('|') === b.ips.join('|');
 }

@@ -40,7 +40,13 @@ import { setSystemInfoProvider } from './modules/system/service.js';
 import { appVersion } from './modules/system/version.js';
 import { countUsers } from './modules/users/repo.js';
 import { listAssets, readAsset } from './runtime/assets.js';
-import { hostList, lanHttpsUrls, type CertNames } from './tls/lan-addresses.js';
+import {
+  certificateNames,
+  hostList,
+  lanHttpsUrls,
+  withExtraNames,
+  type CertNames,
+} from './tls/lan-addresses.js';
 import { createPlainHttpHandler } from './tls/plain-http.js';
 import { createTlsRuntime, type TlsRuntime } from './tls/runtime.js';
 import { systemClock, type Clock } from './types.js';
@@ -196,7 +202,7 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
       dataDir,
       keystore,
       now: () => clock.now(),
-      ...(options.tlsNames ? { names: options.tlsNames } : {}),
+      names: () => withExtraNames((options.tlsNames ?? certificateNames)(), config.extraNames),
       ...(config.tlsCert && config.tlsKey
         ? { custom: { certFile: config.tlsCert, keyFile: config.tlsKey } }
         : {}),

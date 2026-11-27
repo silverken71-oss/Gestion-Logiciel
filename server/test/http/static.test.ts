@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseConfig } from '../../src/config.js';
+import { withExtraNames } from '../../src/tls/lan-addresses.js';
 import { createStaticSite } from '../../src/http/static.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 
@@ -73,5 +74,21 @@ describe('configuration des ports', () => {
       tlsCert: 'a',
       tlsKey: 'b',
     });
+  });
+
+  it('noms supplémentaires (Docker) : variable ou option, seules IP privées et noms valides', () => {
+    expect(
+      parseConfig(['--extra-name', 'a.local'], { GS_EXTRA_NAMES: '192.168.1.5, b' }, 'linux')
+        .extraNames,
+    ).toEqual(['192.168.1.5', 'b', 'a.local']);
+    const merged = withExtraNames({ dns: ['localhost'], ips: ['127.0.0.1'] }, [
+      '192.168.1.5',
+      '8.8.8.8',
+      'Cabinet.LOCAL',
+      'pas valide!',
+      'fd00::1',
+    ]);
+    expect(merged.ips).toEqual(['127.0.0.1', '192.168.1.5', 'fd00::1']);
+    expect(merged.dns).toEqual(['cabinet.local', 'localhost']);
   });
 });
