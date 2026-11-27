@@ -3,6 +3,7 @@
  * `buildApp({ channel })` : deux instances (LAN, distant) peuvent partager base et services ;
  * le canal est fixé ici par le listener, jamais par un en-tête (§10.2).
  */
+import { dirname } from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import type { Channel } from '@gestion-stock/shared';
 import type { DbConnection } from './db/connection.js';
@@ -31,6 +32,8 @@ export interface AppDeps {
   audit: AuditService;
   alerts: AlertsService;
   channel: Channel;
+  /** Répertoire de données (`keys/`, `backups/`, `tmp/`, …) ; défaut : dossier de la base. */
+  dataDir: string;
 }
 
 export interface BuildAppOptions {
@@ -39,6 +42,7 @@ export interface BuildAppOptions {
   keystore: Keystore;
   clock?: Clock;
   channel?: Channel;
+  dataDir?: string;
   logger?: FastifyServerOptions['logger'];
   security?: SecurityHooks;
   /** Modules à enregistrer (défaut : `modules/index.ts`). */
@@ -95,6 +99,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     audit: options.services?.audit ?? createAuditService({ keystore: options.keystore, clock }),
     alerts: options.services?.alerts ?? createAlertsService(),
     channel,
+    dataDir: options.dataDir ?? dirname(options.db.path),
   };
   app.decorate('deps', deps);
   setRegisterOptions(app, { channel, security: options.security ?? {} });

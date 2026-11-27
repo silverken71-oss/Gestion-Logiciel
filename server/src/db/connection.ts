@@ -29,12 +29,33 @@ export interface OpenOptions {
  */
 export class DbConnection {
   readonly path: string;
-  readonly #db: DatabaseSync;
+  #db: DatabaseSync;
   readonly #cache = new Map<string, StatementSync>();
+  readonly #reopen: (() => DatabaseSync) | undefined;
 
-  constructor(db: DatabaseSync, path: string) {
+  constructor(db: DatabaseSync, path: string, reopen?: () => DatabaseSync) {
     this.#db = db;
     this.path = path;
+    this.#reopen = reopen;
+  }
+
+  /**
+   * Remplace le fichier de base sous la connexion (restauration, §5.12) : ferme la base, exécute
+   * `swap` (renommage des fichiers, SYNCHRONE), puis rouvre le même chemin avec les mêmes PRAGMA.
+   * Si `swap` échoue, la base d'origine est rouverte avant de propager l'erreur.
+   */
+  replaceFile(swap: () => void): void {
+    if (!this.#reopen) throw new Error('Connexion non rouvrable (base en mémoire)');
+    if (this.inTransaction) throw new Error('Remplacement refusé : transaction ouverte');
+    this.#cache.clear();
+    if (this.#db.isOpen) this.#db.close();
+    try {
+      swap();
+    } catch (err) {
+      this.#db = this.#reopen();
+      throw err;
+    }
+    this.#db = this.#reopen();
   }
 
   /** Requête préparée mise en cache (SQL statique uniquement : règle ESLint no-sql-concat). */
@@ -87,38 +108,60 @@ export function openDatabase(options: OpenOptions): DbConnection {
   const { path, readOnly = false } = options;
   if (path !== ':memory:' && !readOnly) mkdirSync(dirname(path), { recursive: true });
 
-  const raw = new DatabaseSync(path, {
-    readOnly,
-    enableForeignKeyConstraints: true,
-    // Interdit les littéraux entre guillemets doubles pris pour des chaînes (piège SQLite).
-    enableDoubleQuotedStringLiterals: false,
-  });
-  const conn = new DbConnection(raw, path);
+  const openRaw = (): DatabaseSync =>
+    new DatabaseSync(path, {
+      readOnly,
+      enableForeignKeyConstraints: true,
+      // Interdit les littéraux entre guillemets doubles pris pour des chaînes (piège SQLite).
+      enableDoubleQuotedStringLiterals: false,
+    });
+  const conn = new DbConnection(
+    openRaw(),
+    path,
+    path === ':memory:' ? undefined : () => openAndCheck(openRaw, path, readOnly),
+  );
   try {
-    conn.exec('PRAGMA busy_timeout = 5000');
-    conn.exec('PRAGMA foreign_keys = ON');
-    conn.exec('PRAGMA trusted_schema = OFF');
-    if (!readOnly) {
-      if (path !== ':memory:') conn.exec('PRAGMA journal_mode = WAL');
-      conn.exec('PRAGMA synchronous = FULL');
-    }
-
-    const appId = Number(pragmaValue(conn, 'application_id'));
-    if (appId === 0 && !readOnly) {
-      const objects = conn.prepare('SELECT count(*) AS n FROM sqlite_schema').get() as {
-        n: number;
-      };
-      if (objects.n > 0) throw new Error('Base SQLite inconnue : application_id absent');
-      conn.exec('PRAGMA application_id = 1196643377'); // = APPLICATION_ID (0x47535431)
-    } else if (appId !== APPLICATION_ID && !(appId === 0 && readOnly)) {
-      throw new Error('Ce fichier n’est pas une base Gestion Stock (application_id)');
-    }
-    if (Number(pragmaValue(conn, 'foreign_keys')) !== 1) {
-      throw new Error('PRAGMA foreign_keys non activé');
-    }
+    configure(conn, path, readOnly);
   } catch (err) {
     conn.close();
     throw err;
   }
   return conn;
+}
+
+/** Réouverture après remplacement du fichier : mêmes PRAGMA et mêmes contrôles qu'à l'ouverture. */
+function openAndCheck(openRaw: () => DatabaseSync, path: string, readOnly: boolean): DatabaseSync {
+  const raw = openRaw();
+  const probe = new DbConnection(raw, path);
+  try {
+    configure(probe, path, readOnly);
+  } catch (err) {
+    probe.close();
+    throw err;
+  }
+  return raw;
+}
+
+function configure(conn: DbConnection, path: string, readOnly: boolean): void {
+  conn.exec('PRAGMA busy_timeout = 5000');
+  conn.exec('PRAGMA foreign_keys = ON');
+  conn.exec('PRAGMA trusted_schema = OFF');
+  if (!readOnly) {
+    if (path !== ':memory:') conn.exec('PRAGMA journal_mode = WAL');
+    conn.exec('PRAGMA synchronous = FULL');
+  }
+
+  const appId = Number(pragmaValue(conn, 'application_id'));
+  if (appId === 0 && !readOnly) {
+    const objects = conn.prepare('SELECT count(*) AS n FROM sqlite_schema').get() as {
+      n: number;
+    };
+    if (objects.n > 0) throw new Error('Base SQLite inconnue : application_id absent');
+    conn.exec('PRAGMA application_id = 1196643377'); // = APPLICATION_ID (0x47535431)
+  } else if (appId !== APPLICATION_ID && !(appId === 0 && readOnly)) {
+    throw new Error('Ce fichier n’est pas une base Gestion Stock (application_id)');
+  }
+  if (Number(pragmaValue(conn, 'foreign_keys')) !== 1) {
+    throw new Error('PRAGMA foreign_keys non activé');
+  }
 }
