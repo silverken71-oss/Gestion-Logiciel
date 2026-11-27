@@ -25,6 +25,25 @@ npm run typecheck # TypeScript strict sur tous les paquets
 npm test          # Vitest (shared, server)
 ```
 
+### Démarrer en développement
+
+```sh
+cd server
+npm run start -- --data-dir ./.data        # ou : npm run dev (redémarrage automatique)
+```
+
+- Écoute en HTTP sur `127.0.0.1:8080` (`--port <n>`, `GS_PORT`) ; `--lan` ouvre toutes les
+  interfaces (réseaux privés uniquement, sauf `--allow-public`). Le HTTPS et la CA locale arrivent
+  avec le lot WP10 : ne pas exposer ce serveur hors d'un réseau de confiance.
+- Données : `--data-dir <dossier>` ou `GS_DATA_DIR` (défaut selon l'OS : `/var/lib/gestion-stock`,
+  `%ProgramData%\GestionStock`, `/Library/Application Support/GestionStock`).
+- Au premier démarrage, la console affiche le **jeton d'installation** (à nouveau :
+  `npm run start -- print-setup-token --data-dir ./.data`). Depuis cette machine (boucle locale) il
+  n'est pas exigé ; sinon saisissez-le dans l'assistant (`POST /api/v1/setup`).
+- Autres commandes : `reset-admin <identifiant>`, `version`. Arrêt propre par Ctrl+C / SIGTERM.
+- Le lanceur utilise `--experimental-transform-types` et un petit crochet de résolution
+  (`server/scripts/`) : pas de compilation, aucune dépendance ajoutée.
+
 Organisation (npm workspaces) :
 
 | Dossier   | Contenu                                                                                         |
