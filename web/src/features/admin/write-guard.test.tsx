@@ -11,7 +11,7 @@ const REASON = 'Indisponible hors ligne';
 let offline = false;
 
 vi.mock('../../offline/OfflineProvider.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../offline/OfflineProvider.js')>();
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     useWriteGuard: () =>
@@ -21,7 +21,7 @@ vi.mock('../../offline/OfflineProvider.js', async (importOriginal) => {
 
 const API = '/api/v1';
 
-async function renderAdmin(route: string) {
+function renderAdmin(route: string) {
   const { client } = fakeApi({
     [`GET ${API}/setup/status`]: ok({ needsSetup: false }),
     [`GET ${API}/auth/me`]: ok(meBody({ role: 'admin' })),
@@ -43,7 +43,7 @@ describe('écrans admin : garde d’écriture', () => {
     ['/admin/emplacements', 'Nouvel emplacement'],
   ])('%s : le bouton « %s » est désactivé hors ligne', async (route, label) => {
     offline = true;
-    await renderAdmin(route);
+    renderAdmin(route);
     const button = await screen.findByRole('button', { name: label });
     expect((button as HTMLButtonElement).disabled).toBe(true);
     expect(button.getAttribute('title')).toBe(REASON);
@@ -51,7 +51,7 @@ describe('écrans admin : garde d’écriture', () => {
 
   it('reste actif en ligne', async () => {
     offline = false;
-    await renderAdmin('/admin/categories');
+    renderAdmin('/admin/categories');
     const button = await screen.findByRole('button', { name: 'Nouvelle catégorie' });
     expect((button as HTMLButtonElement).disabled).toBe(false);
   });
