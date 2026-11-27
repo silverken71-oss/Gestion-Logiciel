@@ -32,7 +32,8 @@ declare const __BUILD_ID__: string;
 
 const PREFIX = 'gs-shell-';
 const CACHE = `${PREFIX}${__BUILD_ID__}`;
-const SHELL_URL = '/index.html';
+// « / » est dans le pré-cache (index.html n'est pas dans le bundle Vite à ce stade).
+const SHELL_URL = '/';
 
 sw.addEventListener('install', (event) => {
   event.waitUntil(
