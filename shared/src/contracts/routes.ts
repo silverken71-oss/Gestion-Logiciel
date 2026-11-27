@@ -57,6 +57,14 @@ export interface RouteDef<B = unknown, Q = unknown, R = unknown, P = unknown> {
   allowWhenPasswordChangeRequired?: boolean;
   /** Élévation à `admin` selon les paramètres (ex. exports `movements`/`audit`). */
   adminWhen?: (params: Record<string, unknown>) => boolean;
+  /**
+   * « Lecture tracée » (RT-03, §5.4) : route GET dont la seule écriture est une entrée du journal
+   * d'audit (export, téléchargement, vérification). Exception documentée au principe « aucun GET
+   * ne modifie l'état » : aucune donnée métier n'est modifiée, et la requête n'est pas déclenchable
+   * en cross-site (cookie `SameSite=Strict`). Réservé aux GET ; toute autre route GET qui écrit en
+   * base est un défaut (test `get-routes-state.test.ts`).
+   */
+  tracedRead?: true;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -491,6 +499,7 @@ export const routes = {
     query: exportsSchemas.ExportQuery,
     response: FilePayload,
     rateLimit: 'export',
+    tracedRead: true,
   },
   importTemplate: {
     method: 'GET',
@@ -574,6 +583,7 @@ export const routes = {
     method: 'GET',
     path: api('/audit/verify'),
     access: 'admin',
+    tracedRead: true,
     response: audit.AuditVerifyResult,
   },
   purgeAudit: {
@@ -603,6 +613,7 @@ export const routes = {
     method: 'GET',
     path: api('/backups/:name'),
     access: 'admin',
+    tracedRead: true,
     params: backup.BackupParams,
     response: FilePayload,
   },
@@ -641,6 +652,8 @@ export const routes = {
     method: 'GET',
     path: api('/system/integrity'),
     access: 'admin',
+    // Audit `INTEGRITY_MISMATCH` uniquement en cas d'écart.
+    tracedRead: true,
     response: system.IntegrityReport,
   },
 
