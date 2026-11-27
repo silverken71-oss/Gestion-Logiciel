@@ -31,19 +31,31 @@ type In<K extends RouteName, F extends string> = F extends keyof Def<K>
     : never
   : never;
 
+/** Corps brut des routes CSV (import) et binaire (restauration). */
+type RawBody<K extends RouteName> = K extends 'importProducts'
+  ? string
+  : K extends 'uploadRestore'
+    ? Blob
+    : never;
+/** Query typée ; distribue sur les unions (ex. `dry-run` | `commit` + jeton). */
+type QueryOf<K extends RouteName> =
+  Out<K, 'query'> extends infer O
+    ? O extends unknown
+      ? { [P in keyof O & string]?: QueryValue }
+      : never
+    : never;
+
 export type QueryValue =
   string | number | boolean | null | undefined | ReadonlyArray<string | number>;
 
 /** Entrées d'un appel : `body`/`params` exigés si la route les déclare ; `query` toujours facultative. */
 export type CallInput<K extends RouteName> = (Has<K, 'body'> extends true
   ? { body: In<K, 'body'> }
-  : { body?: never }) &
+  : { body?: RawBody<K> }) &
   (Has<K, 'params'> extends true
     ? { params: { [P in keyof Out<K, 'params'> & string]: string | number } }
     : { params?: never }) &
-  (Has<K, 'query'> extends true
-    ? { query?: { [P in keyof Out<K, 'query'> & string]?: QueryValue } }
-    : { query?: never }) & {
+  (Has<K, 'query'> extends true ? { query?: QueryOf<K> } : { query?: never }) & {
     signal?: AbortSignal;
     /** Délai maximal en ms (défaut 30 s). */
     timeoutMs?: number;
