@@ -26,6 +26,7 @@ const securitySyntax = [
 export default tseslint.config(
   {
     ignores: [
+      '.claude/**',
       '**/node_modules/**',
       '**/dist/**',
       '**/coverage/**',
