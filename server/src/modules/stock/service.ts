@@ -266,7 +266,6 @@ export function createStockService(deps: AppDeps) {
         };
 
         let movements: NewMovement[];
-        let override = false;
         if (input.lotId !== undefined) {
           const lot = requireLot(tx, input.lotId);
           if (lot.product_id !== product.id)
@@ -275,7 +274,7 @@ export function createStockService(deps: AppDeps) {
           if (expired && input.reason !== 'PERIME')
             throw invalid('reason', 'Lot périmé : seule une sortie motif « Périmé » est possible');
           checkStock(tx, lot.id, location.id, input.quantity);
-          override =
+          const override =
             !expired &&
             FEFO_CHECKED_REASONS.has(input.reason) &&
             isFefoOverride(lots, lot.id, today);

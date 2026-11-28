@@ -112,7 +112,7 @@ export function filenameFromDisposition(header: string | null, fallback: string)
   if (!header) return fallback;
   const star = /filename\*=UTF-8''([^;]+)/i.exec(header);
   const plain = /filename="?([^";]+)"?/i.exec(header);
-  let name = fallback;
+  let name: string;
   try {
     name = star?.[1] ? decodeURIComponent(star[1]) : (plain?.[1] ?? fallback);
   } catch {
