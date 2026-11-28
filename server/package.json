@@ -6,7 +6,7 @@
   "type": "module",
   "description": "Serveur HTTP (Fastify) et base SQLite (node:sqlite)",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.22"
   },
   "scripts": {
     "start": "node --experimental-transform-types --import ./scripts/register-ts.js src/main.ts",

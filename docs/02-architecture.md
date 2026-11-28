@@ -9,11 +9,11 @@ Toute dérogation à ce document passe par un ADR (`docs/adr/NNNN-titre.md`).
 |---|---|---|
 | Licence | **AGPL-3.0-or-later** (décision client 8.4-5) | Copyleft, y compris si quelqu'un héberge le logiciel « en service » pour plusieurs cabinets. |
 | Runtime | **Node.js 24 LTS** (support jusqu'en 04/2028) ; Node 22 refusé | Node 22 passe en fin de vie en 04/2027 ; 24 fournit `node:sqlite`, SEA avec assets, `crypto.scrypt`, X25519. |
-| Langage | TypeScript 5.x strict, ESM | Typage partagé front/back via `shared/`. |
+| Langage | TypeScript 6.0 strict (7 bloqué : typescript-eslint exige <6.1), ESM | Typage partagé front/back via `shared/`. |
 | Serveur HTTP | **Fastify 5** | Validation/hook par route, `inject()` pour les tests, maintenu, performant, journalisation pino intégrée. |
 | Base | **SQLite via `node:sqlite`** (intégré), mode WAL, migrations SQL versionnées | Zéro dépendance native → exécutable unique possible ; accès isolé derrière `db/connection.ts` (bascule vers `better-sqlite3` possible sans toucher aux modules). |
 | Hachage | **scrypt natif** (`node:crypto`), N=2^17, r=8, p=1 | Recommandé par OWASP (Password Storage CS) et accepté ASVS L2 ; évite le module natif argon2. Dérogation assumée à ENF-01 (« Argon2id ou bcrypt ») : à valider par ADR-0003. |
-| Front | **React 19 + Vite 6 + react-router 7**, CSS natif (variables + CSS modules) | Écosystème connu des développeurs, tests faciles ; pas de framework CSS ni de bibliothèque d'état (fetch typé maison). Preact écarté (gain faible, compatibilité). |
+| Front | **React 19 + Vite 6 + react-router 8**, CSS natif (variables + CSS modules) | Écosystème connu des développeurs, tests faciles ; pas de framework CSS ni de bibliothèque d'état (fetch typé maison). Preact écarté (gain faible, compatibilité). |
 | Validation | **zod 4** dans `shared/` (même schéma client/serveur) | Une seule source de vérité des contrats. |
 | Scan webcam | **zxing-wasm** (WASM auto-hébergé, chargé à la demande) | EAN-13/8, UPC-A, Code 128, DataMatrix sur tous navigateurs (BarcodeDetector absent sous Windows/Firefox). |
 | Exports | CSV maison ; xlsx maison (OOXML minimal + `fflate`) ; PDF `pdfkit` + police embarquée Atkinson Hyperlegible (OFL) | SheetJS (npm obsolète) et exceljs (dépendances lourdes) écartés. |
