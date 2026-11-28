@@ -15,6 +15,7 @@ import { createEmailService, type EmailService } from './modules/email/service.j
 import type { MailSender } from './modules/email/transport.js';
 import { installErrorHandlers } from './http/errors.js';
 import {
+  assertContractCovered,
   installRouteGuard,
   setRegisterOptions,
   type SecurityHooks,
@@ -55,6 +56,11 @@ export interface BuildAppOptions {
   auth?: AuthOptions;
   /** Modules à enregistrer (défaut : `modules/index.ts`). */
   modules?: readonly ModuleRegistrar[];
+  /**
+   * Refuse de démarrer si une route du contrat n'a pas de handler (§5.5). Défaut : activé avec
+   * les modules par défaut (tous environnements) ; désactivé quand `modules` est un sous-ensemble.
+   */
+  checkContract?: boolean;
   /** Surcharge de services (tests ou WP4 pour `alerts`). */
   services?: Partial<Pick<AppDeps, 'audit' | 'alerts' | 'email'>>;
   /** Émetteur SMTP (tests : en mémoire). Défaut : nodemailer. */
@@ -162,5 +168,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   if (options.staticDir) registerStatic(app, options.staticDir);
 
   await app.ready();
+  if (options.checkContract ?? options.modules === undefined) {
+    try {
+      assertContractCovered(app);
+    } catch (err) {
+      await app.close();
+      throw err;
+    }
+  }
   return app;
 }
