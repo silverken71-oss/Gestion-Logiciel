@@ -443,3 +443,7 @@ Règles : max 4 couleurs sémantiques ; pas de graphique complexe ; texte ≥ 16
 1. Ordre : **cœur d'abord** (stocks, lots, alertes, scan, exports, hors ligne, sécurité + red team), puis accès distant et installateurs.
 2. Accès distant : **doit rester 100 % gratuit** pour chaque cabinet (diffusion gratuite). La solution Tailscale Funnel n'est retenue que si elle est gratuite pour un usage professionnel ; sinon étudier une alternative gratuite en phase 2.
 3. Signature macOS : reportée (procédure documentée d'ouverture manuelle).
+
+### 8.8 Décision du client — accès distant (28/11/2026)
+
+Accès à distance hors du cabinet **reporté** (étude : `docs/phase2-acces-distant-etude.md` — aucune solution tierce gratuite pour un usage professionnel avec chiffrement de bout en bout). En attendant, l'accès se fait depuis le Wi-Fi/réseau local du cabinet (PC, tablette, téléphone).
