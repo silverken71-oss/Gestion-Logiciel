@@ -158,7 +158,7 @@ export function cleanupStaging(dataDir: string, now: Date): number {
   for (const name of names) {
     if (!name.startsWith(STAGING_PREFIX)) continue;
     const dir = join(tmpDir(dataDir), name);
-    let createdAt = 0;
+    let createdAt: number;
     try {
       createdAt = Date.parse(
         (JSON.parse(readFileSync(join(dir, META_FILE), 'utf8')) as { createdAt: string }).createdAt,
@@ -278,11 +278,11 @@ function verifyExtracted(dir: string, header: BackupHeader): VerifiedBackup {
   } catch (err) {
     throw invalid('NOT_A_DATABASE', err);
   }
-  let auditChecked = 0;
-  let auditOk = true;
-  let auditFirstBrokenId: number | null = null;
-  let fingerprint = '';
-  let stockMismatches = 0;
+  let auditChecked: number;
+  let auditOk: boolean;
+  let auditFirstBrokenId: number | null;
+  let fingerprint: string;
+  let stockMismatches: number;
   try {
     const appId = Number(
       Object.values(conn.prepare('PRAGMA application_id').get() as Record<string, unknown>)[0],

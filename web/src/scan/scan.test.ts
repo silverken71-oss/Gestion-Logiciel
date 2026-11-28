@@ -39,7 +39,8 @@ describe('WedgeDetector', () => {
     for (const k of ['0', '1', 'Shift', '0', '3']) d.push({ key: k, time: (t += 5) });
     d.push({ key: ']', ctrlKey: true, time: (t += 5) });
     d.push({ key: '1', time: (t += 5) });
-    const out = d.push({ key: 'Enter', time: (t += 5) });
+    t += 5;
+    const out = d.push({ key: 'Enter', time: t });
     expect(out).toEqual({ type: 'scan', raw: '0103\x1D1' });
   });
 
