@@ -20,6 +20,7 @@ import { registerBackupRoutes } from './backup/routes.js';
 import { registerSystemRoutes } from './system/routes.js';
 import { registerAuthModules } from './auth/routes.js';
 import { registerOfflineRoutes } from './offline/routes.js';
+import { registerSettingsRoutes } from './settings/routes.js';
 
 export type ModuleRegistrar = (app: FastifyInstance, deps: AppDeps) => void;
 
@@ -43,4 +44,5 @@ export const modules: readonly ModuleRegistrar[] = [
   registerSystemRoutes, // WP7
   registerAuthModules, // WP1 : installation, authentification, utilisateurs
   registerOfflineRoutes, // WP12
+  registerSettingsRoutes, // réglages généraux (GET/PATCH /settings, /settings/public)
 ];
