@@ -13,8 +13,10 @@ import type { FastifyInstance, FastifyReply, FastifyRequest, RouteOptions } from
 import type { z } from 'zod';
 import {
   ACCESS_LEVELS,
+  ROUTE_LIST,
   routes,
   type AnyRouteDef,
+  type RouteName,
   type BodyKind,
   type Channel,
 } from '@gestion-stock/shared';
@@ -87,6 +89,34 @@ export function installRouteGuard(app: FastifyInstance): void {
       );
     }
   });
+}
+
+/**
+ * Routes du contrat volontairement servies HORS registre, avec leur justification. Toute autre
+ * route de `routes.ts` doit avoir un handler (`assertContractCovered`, appelé par buildApp).
+ * Les routes de l'accès distant et de la 2FA (§10, WP13) ne figurent pas encore dans `routes.ts` :
+ * elles n'ont donc pas à être exemptées ici ; elles le seront (ou implémentées) à leur ajout.
+ */
+export const CONTRACT_EXEMPTIONS: Readonly<Partial<Record<RouteName, string>>> = {
+  caCertificate:
+    'Fichier public de la CA locale servi par le site statique TLS (main.ts : tls.caSite, ' +
+    'et écoute HTTP 8080 plain-http.ts), sans donnée ni session ; déclaré pour le client typé.',
+};
+
+/**
+ * Vérifie que chaque route du contrat a un handler enregistré (hors exemptions justifiées).
+ * Lève une erreur listant les routes manquantes : le démarrage échoue (§5.5).
+ */
+export function assertContractCovered(app: FastifyInstance): void {
+  const missing = ROUTE_LIST.filter(
+    (r) =>
+      CONTRACT_EXEMPTIONS[r.name] === undefined && !app.hasRoute({ method: r.method, url: r.path }),
+  ).map((r) => `${r.name} (${r.method} ${r.path})`);
+  if (missing.length > 0) {
+    throw new Error(
+      `Routes du contrat sans handler (shared/contracts/routes.ts) : ${missing.join(', ')}`,
+    );
+  }
 }
 
 function assertDeclared(def: AnyRouteDef): void {
