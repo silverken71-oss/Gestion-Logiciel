@@ -28,17 +28,17 @@
     "docs:guide": "node scripts/build-guide-pdf.mjs"
   },
   "devDependencies": {
-    "@eslint/js": "9.39.5",
+    "@eslint/js": "10.0.1",
     "@types/node": "22.20.7",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "5.2.0",
     "esbuild": "0.28.2",
-    "eslint": "9.39.5",
+    "eslint": "10.15.0",
     "prettier": "3.10.1",
     "typescript": "5.9.3",
     "typescript-eslint": "8.74.0",
-    "vite": "6.4.6",
-    "vitest": "4.1.12"
+    "vite": "8.3.8",
+    "vitest": "5.1.1"
   }
 }

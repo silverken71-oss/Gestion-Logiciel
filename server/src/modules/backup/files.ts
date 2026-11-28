@@ -273,7 +273,7 @@ function untrustedLinkComponent(abs: string): string | null {
     .split(/[\\/]+/)
     .filter(Boolean)) {
     cur = join(cur, part);
-    let isLink = false;
+    let isLink: boolean;
     try {
       isLink = lstatSync(cur).isSymbolicLink();
     } catch {

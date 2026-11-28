@@ -356,7 +356,7 @@ export async function refreshSnapshot(
   if (!cache.hasKeyFor(userId)) return { status: 'locked' };
   const current = await cache.read(userId);
   let raw: unknown;
-  let etag: string | null = null;
+  let etag: string | null;
   try {
     const res = await client.callConditional('offlineSnapshot', current?.meta.etag ?? null);
     if (res.notModified) {
