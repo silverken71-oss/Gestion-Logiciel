@@ -1,5 +1,5 @@
 // Crochet de résolution Node : `./x.js` → `./x.ts` quand seul le source TypeScript existe.
-// Permet de lancer le serveur sans compilation ni dépendance (Node 22.13+ avec
+// Permet de lancer le serveur sans compilation ni dépendance (Node 22.22+ avec
 // --experimental-strip-types ; actif par défaut depuis Node 22.18).
 export async function resolve(specifier, context, nextResolve) {
   try {

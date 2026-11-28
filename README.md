@@ -16,7 +16,7 @@ donnée patient**.
 
 ## Développement
 
-Prérequis : Node.js 22.13+ ou 24 (voir ADR 0004), npm 10+.
+Prérequis : Node.js 22.22+ ou 24 (voir ADR 0004), npm 10+.
 
 ```sh
 npm ci            # installe exactement le package-lock.json (scripts d'installation désactivés)
