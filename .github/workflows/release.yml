@@ -1,4 +1,8 @@
-# Publication (§1.1) : exécutable unique + installateur par plateforme, sur runners natifs.
+# Publication (§1.1, ADR 0080) : sur runners natifs, par plateforme :
+#   - l'APPLICATION DE BUREAU (choix principal) : Windows NSIS par utilisateur, macOS DMG + zip
+#     (arm64 et x64, signature ad hoc), Linux AppImage ;
+#   - les installateurs « service » 0.1.x (Inno Setup, .pkg, archive Linux) et l'image Docker,
+#     conservés pour les intégrateurs.
 # Les installateurs ne sont PAS signés (signature Authenticode / Developer ID reportée par décision
 # du client) : voir docs/guide-installation.md (SmartScreen, Gatekeeper).
 #
@@ -23,7 +27,7 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -47,6 +51,31 @@ jobs:
       # Exécutable unique pour la plateforme du runner + vérification de démarrage.
       - name: Exécutable (SEA)
         run: npm run build:sea
+
+      # --- Application de bureau (Electron, ADR 0080) : embarque l'exécutable construit ci-dessus ---
+      - name: Application de bureau
+        shell: bash
+        env:
+          RUNNER_OS_NAME: ${{ runner.os }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS_NAME" in
+            Windows) target=(--win nsis) ;;
+            macOS) target=(--mac dmg zip) ;;
+            Linux) target=(--linux AppImage) ;;
+          esac
+          npm run dist -w desktop -- "${target[@]}" "--$ARCH"
+          ls -l desktop/release
+
+      # Linux : l'AppImage construite démarre, sert la page du serveur et quitte (xvfb).
+      - name: Vérification de l'AppImage
+        if: runner.os == 'Linux'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          xvfb-run -a node desktop/scripts/smoke.mjs "$(ls "$PWD"/desktop/release/GestionStock-Application-*.AppImage)"
 
       - name: Version
         id: version
@@ -88,9 +117,16 @@ jobs:
       - name: Somme de contrôle
         shell: bash
         run: |
+          sum() { (sha256sum "$1" 2>/dev/null || shasum -a 256 "$1") > "$1.sha256"; }
           cd packaging/sea/dist
           for f in GestionStock-* gestion-stock-*.tar.gz; do
-            [ -f "$f" ] && (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") > "$f.sha256"
+            [ -f "$f" ] && sum "$f"
+          done
+          ls -l
+          cd ../../../desktop/release
+          for f in GestionStock-Application-*.exe GestionStock-Application-*.dmg \
+            GestionStock-Application-*.zip GestionStock-Application-*.AppImage; do
+            [ -f "$f" ] && sum "$f"
           done
           ls -l
 
@@ -100,6 +136,11 @@ jobs:
           name: gestion-stock-${{ matrix.name }}
           if-no-files-found: error
           path: |
+            desktop/release/GestionStock-Application-*.exe
+            desktop/release/GestionStock-Application-*.dmg
+            desktop/release/GestionStock-Application-*.zip
+            desktop/release/GestionStock-Application-*.AppImage
+            desktop/release/*.sha256
             packaging/sea/dist/GestionStock-*
             packaging/sea/dist/gestion-stock-*.tar.gz
             packaging/sea/dist/*.sha256

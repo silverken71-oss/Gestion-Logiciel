@@ -43,6 +43,40 @@ jobs:
       - name: Construction de la SPA
         run: npm run build -w web
 
+  # Application de bureau (ADR 0080) : démarrage réel d'Electron sous xvfb — poste principal
+  # (serveur SEA lancé par l'application), poste secondaire (CA épinglée), contre-épreuve (CA
+  # étrangère refusée), puis application empaquetée (fusibles, ASAR) via electron-builder --dir.
+  desktop:
+    name: Application de bureau (Linux, xvfb)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.x'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Exécutable du serveur (SEA)
+        run: npm run build:sea
+      - name: Binaire Electron (téléchargé explicitement, scripts npm désactivés)
+        run: npm run electron:install -w desktop
+      - run: npm run build -w desktop
+      # Ubuntu 24.04 bloque les espaces de noms non privilégiés : nécessaires au bac à sable de Chromium.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Poste principal
+        run: xvfb-run -a node desktop/scripts/smoke.mjs
+      - name: Poste secondaire (CA épinglée)
+        run: xvfb-run -a node desktop/scripts/smoke.mjs --secondaire
+      - name: Contre-épreuve (CA d'un autre serveur refusée)
+        run: xvfb-run -a node desktop/scripts/smoke.mjs --ca-etrangere
+      - name: Application empaquetée (répertoire)
+        run: |
+          npm exec -w desktop -- electron-builder --config electron-builder.json --publish never --linux dir --x64
+          xvfb-run -a node desktop/scripts/smoke.mjs "$PWD/desktop/release/linux-unpacked/GestionStock"
+
   audit:
     name: Audit des dépendances
     runs-on: ubuntu-latest
