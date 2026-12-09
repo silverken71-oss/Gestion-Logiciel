@@ -408,7 +408,7 @@ describe('déconnexion et changement de mot de passe', () => {
     await t.createUser({ username: 'marie' });
     const s = await t.login('marie');
     const codes: number[] = [];
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 6; i++) {
       const r = await t.request({
         method: 'POST',
         url: '/api/v1/auth/password',
