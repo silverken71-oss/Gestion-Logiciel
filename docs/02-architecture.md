@@ -54,6 +54,13 @@ Dépendances de production (liste fermée, tout ajout = ADR) :
 
 ### 1.1 Plateformes et packaging (EF-100)
 
+> **Application de bureau (ADR 0080)** : le mode d'installation principal est désormais une
+> application Electron (`desktop/`) pour Windows (NSIS par utilisateur) et macOS (DMG + zip, arm64
+> et x64), Linux en bonus (AppImage). Le « poste principal » lance l'exécutable SEA ci-dessous en
+> processus enfant (données dans le dossier utilisateur) ; les « postes secondaires » affichent le
+> poste principal en HTTPS avec la CA du cabinet épinglée. Le tableau ci-dessous décrit les
+> installateurs « service », conservés pour les intégrateurs.
+
 | Cible | Binaire | Installation | Service au démarrage | Données |
 |---|---|---|---|---|
 | Windows 10/11 x64 | `gestion-stock.exe` (SEA) | `GestionStock-Setup-x.y.z.exe` (Inno Setup) : copie, ACL `icacls` du dossier data (compte virtuel `NT SERVICE\GestionStock` + Administrateurs), règle pare-feu profil **Privé** sur 8443/8080, raccourci « Ouvrir le stock », affichage du jeton d'installation | WinSW (MIT, .NET 4.x présent par défaut) en démarrage automatique, redémarrage sur échec | `%ProgramData%\GestionStock` |
@@ -73,7 +80,7 @@ Dépendances de production (liste fermée, tout ajout = ADR) :
 logiciel-gestion/
 ├── LICENSE                      # AGPL-3.0-or-later
 ├── README.md  SECURITY.md  CHANGELOG.md
-├── package.json                 # npm workspaces: shared, server, web, e2e ; scripts racine
+├── package.json                 # npm workspaces: shared, server, web, desktop, e2e ; scripts racine
 ├── package-lock.json            # obligatoire, npm ci uniquement
 ├── .npmrc                       # ignore-scripts=true, engine-strict=true, save-exact=true
 ├── tsconfig.base.json  eslint.config.js  .prettierrc

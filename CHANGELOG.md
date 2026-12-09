@@ -2,6 +2,29 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions : [SemVer](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Ajouté
+
+- **Application de bureau** (Electron 45, ADR 0080), désormais le mode d'installation principal :
+  installateurs Windows (NSIS par utilisateur, raccourcis Bureau et menu Démarrer), macOS (DMG +
+  zip, arm64 et x64, signature ad hoc) et Linux (AppImage), construits par le workflow Release.
+  - Assistant de premier lancement : **poste principal** (l'application lance le serveur, données
+    dans le dossier utilisateur, icône de notification, lancement à l'ouverture de session, instance
+    unique) ou **poste secondaire** (adresse saisie ou recherchée sur le réseau, empreinte de la CA
+    du cabinet confirmée puis épinglée pour ce seul hôte).
+  - Migration : un service 0.1.x détecté est proposé en premier (connexion à `localhost`).
+  - Sécurité : sandbox et isolation, aucune intégration Node, navigation et fenêtres limitées à
+    l'origine du serveur, permissions refusées sauf caméra et presse-papiers, fusibles Electron,
+    ASAR avec contrôle d'intégrité, aucune requête hors du cabinet.
+  - Test de démarrage en CI (xvfb) : poste principal, poste secondaire épinglé, CA étrangère refusée,
+    service worker (mode hors ligne) actif dans la fenêtre.
+
+### Modifié
+
+- Guide d'installation réécrit pour l'application ; les installateurs « service » (Inno Setup,
+  .pkg, archive Linux) et l'image Docker restent publiés pour les intégrateurs.
+
 ## [0.1.1] — 2026-11-27
 
 - Correctif : démarrage de l'exécutable Windows ; construction macOS sur les nouvelles machines GitHub.

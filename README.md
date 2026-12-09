@@ -2,8 +2,12 @@
 
 Logiciel libre (AGPL-3.0-or-later) de gestion des stocks pour cabinet médical : produits, lots et
 péremptions, emplacements et trousses, alertes, inventaires, exports. Il s'installe sur un PC du
-cabinet et s'utilise depuis un navigateur sur le réseau local, **sans Internet** et **sans aucune
-donnée patient**.
+cabinet et s'utilise sur le réseau local, **sans Internet** et **sans aucune donnée patient**.
+
+**Installation** : l'**application de bureau** pour Windows et Mac (Linux : AppImage) est le choix
+principal — un ordinateur « poste principal » garde le stock, les autres s'y connectent ; téléphones
+et tablettes utilisent le navigateur. Voir le [guide d'installation](docs/guide-installation.md).
+Les installateurs « service » et l'image Docker restent publiés pour les intégrateurs.
 
 > État : socle technique (lot WP0). Les fonctions métier arrivent avec les lots suivants.
 
@@ -12,6 +16,7 @@ donnée patient**.
 - [Cahier des besoins](docs/01-besoins.md)
 - [Architecture (contrat de développement)](docs/02-architecture.md)
 - [Décisions d'architecture (ADR)](docs/adr/README.md)
+- [Guide d'installation](docs/guide-installation.md)
 - [Politique de sécurité](SECURITY.md)
 
 ## Développement
@@ -44,14 +49,32 @@ npm run start -- --data-dir ./.data        # ou : npm run dev (redémarrage auto
 - Le lanceur utilise `--experimental-transform-types` et un petit crochet de résolution
   (`server/scripts/`) : pas de compilation, aucune dépendance ajoutée.
 
+### Application de bureau (Electron)
+
+```sh
+npm run desktop:dev      # SPA + binaire Electron (téléchargé à la demande) + application
+npm run desktop:dist     # exécutable du serveur (SEA) + installateur de la plateforme courante
+                         #   (Windows NSIS, macOS DMG + zip, Linux AppImage) dans desktop/release/
+xvfb-run -a npm run desktop:smoke                 # test de démarrage (poste principal)
+xvfb-run -a npm run desktop:smoke -- --secondaire # poste secondaire, CA épinglée
+```
+
+- `.npmrc` désactive les scripts d'installation : le binaire Electron se télécharge explicitement
+  (`npm run electron:install -w desktop`, fait par `desktop:dev`).
+- En développement, l'application lance `packaging/sea/dist/gestion-stock` s'il existe
+  (`npm run build:sea`), sinon le serveur TypeScript avec le `node` du système ; ses données vont
+  dans un dossier « Gestion du stock (développement) » distinct de l'application installée.
+- Sécurité, rôles et choix techniques : [ADR 0080](docs/adr/0080-application-electron.md).
+
 Organisation (npm workspaces) :
 
-| Dossier   | Contenu                                                                                         |
-| --------- | ----------------------------------------------------------------------------------------------- |
-| `shared/` | code pur partagé : contrats d'API (`contracts/routes.ts`), schémas zod, parseur de codes-barres |
-| `server/` | serveur Fastify, base SQLite (`node:sqlite`), cryptographie, journal d'audit                    |
-| `web/`    | application web React (squelette)                                                               |
-| `e2e/`    | tests de bout en bout Playwright                                                                |
+| Dossier    | Contenu                                                                                         |
+| ---------- | ----------------------------------------------------------------------------------------------- |
+| `shared/`  | code pur partagé : contrats d'API (`contracts/routes.ts`), schémas zod, parseur de codes-barres |
+| `server/`  | serveur Fastify, base SQLite (`node:sqlite`), cryptographie, journal d'audit                    |
+| `web/`     | application web React (squelette)                                                               |
+| `desktop/` | application de bureau Electron (assistant, poste principal / secondaire, empaquetage)           |
+| `e2e/`     | tests de bout en bout Playwright                                                                |
 
 Règles de contribution : toute route est déclarée dans `shared/src/contracts/routes.ts` ; toute
 évolution du schéma est une **nouvelle** migration numérotée ; aucune nouvelle dépendance sans ADR.
