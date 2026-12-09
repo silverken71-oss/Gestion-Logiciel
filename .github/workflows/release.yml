@@ -68,6 +68,17 @@ jobs:
           npm run dist -w desktop -- "${target[@]}" "--$ARCH"
           ls -l desktop/release
 
+      # Windows et macOS : l'application empaquetée (fusibles, ASAR, serveur embarqué) démarre,
+      # affiche la page du serveur (service worker actif, Node absent de la page) puis quitte.
+      - name: Vérification de l'application
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Windows ]; then exe=desktop/release/win-unpacked/GestionStock.exe
+          else exe=$(ls -d desktop/release/mac*/GestionStock.app)/Contents/MacOS/GestionStock; fi
+          node desktop/scripts/smoke.mjs "$PWD/$exe"
+
       # Linux : l'AppImage construite démarre, sert la page du serveur et quitte (xvfb).
       - name: Vérification de l'AppImage
         if: runner.os == 'Linux'
