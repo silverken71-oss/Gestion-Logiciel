@@ -27,10 +27,18 @@
   },
   "publish": null,
   "win": {
-    "target": [{ "target": "nsis", "arch": ["x64"] }],
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      }
+    ],
     "icon": "build/icon.png",
     "extraResources": [
-      { "from": "../packaging/sea/dist/gestion-stock.exe", "to": "server/gestion-stock.exe" }
+      {
+        "from": "../packaging/sea/dist/gestion-stock.exe",
+        "to": "server/gestion-stock.exe"
+      }
     ]
   },
   "nsis": {
@@ -43,14 +51,17 @@
     "uninstallDisplayName": "Gestion du stock",
     "deleteAppDataOnUninstall": false,
     "installerLanguages": ["fr_FR"],
-    "language": "1036"
+    "language": "1036",
+    "include": "packaging/installer.nsh"
   },
   "mac": {
     "target": ["dmg", "zip"],
     "category": "public.app-category.business",
     "icon": "build/icon.png",
     "identity": "-",
-    "hardenedRuntime": false,
+    "hardenedRuntime": true,
+    "entitlements": "packaging/entitlements.mac.plist",
+    "entitlementsInherit": "packaging/entitlements.inherit.mac.plist",
     "gatekeeperAssess": false,
     "minimumSystemVersion": "13.0",
     "extendInfo": {
@@ -59,7 +70,10 @@
       "NSLocalNetworkUsageDescription": "L’application communique avec le poste principal du cabinet sur le réseau local."
     },
     "extraResources": [
-      { "from": "../packaging/sea/dist/gestion-stock", "to": "server/gestion-stock" }
+      {
+        "from": "../packaging/sea/dist/gestion-stock",
+        "to": "server/gestion-stock"
+      }
     ]
   },
   "dmg": {
@@ -71,7 +85,10 @@
     "icon": "build/icon.png",
     "synopsis": "Gestion des stocks du cabinet médical",
     "extraResources": [
-      { "from": "../packaging/sea/dist/gestion-stock", "to": "server/gestion-stock" }
+      {
+        "from": "../packaging/sea/dist/gestion-stock",
+        "to": "server/gestion-stock"
+      }
     ]
   }
 }

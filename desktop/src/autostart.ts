@@ -7,9 +7,11 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { app } from 'electron';
+import { HIDDEN_ARG } from './args.js';
 
-export const HIDDEN_ARG = '--hidden';
 const LINUX_ENTRY = 'gestion-stock-bureau.desktop';
+/** Valeur du registre `…\\CurrentVersion\\Run` (voir `build/installer.nsh`). */
+export const LOGIN_ITEM_NAME = 'GestionStockBureau';
 
 function linuxAutostartFile(): string {
   const base = process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config');
@@ -44,7 +46,8 @@ export function setAutoStart(enabled: boolean): void {
     );
     return;
   }
-  app.setLoginItemSettings({ openAtLogin: enabled, args: [HIDDEN_ARG] });
+  // Nom fixe de la valeur `Run` (HKCU) sous Windows : le désinstalleur NSIS la retire (RT3-12).
+  app.setLoginItemSettings({ openAtLogin: enabled, args: [HIDDEN_ARG], name: LOGIN_ITEM_NAME });
 }
 
 /** Lancé par l'ouverture de session (sans fenêtre) ? */
