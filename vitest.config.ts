@@ -7,6 +7,7 @@ export default defineConfig({
       'server/src/**/*.test.ts',
       'server/test/**/*.test.ts',
       'web/src/**/*.test.{ts,tsx}',
+      'desktop/test/**/*.test.ts',
       'eslint-rules/**/*.test.js',
     ],
     environment: 'node',

@@ -19,3 +19,5 @@ e2e/playwright-report/
 Thumbs.db
 packaging/sea/build/
 graphify-out/
+desktop/build/
+desktop/release/

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Gestion du stock — Première utilisation</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="assistant.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="icon.png" alt="" width="56" height="56" />
+        <h1>Gestion du stock</h1>
+      </header>
+
+      <section id="etape-choix">
+        <h2>Bienvenue</h2>
+        <p>
+          Indiquez le rôle de cet ordinateur dans le cabinet. Vous pourrez le changer plus tard.
+        </p>
+
+        <div id="service-existant" class="encart" hidden>
+          <p>
+            <strong>Une version précédente est déjà installée sur ce PC</strong> (service « Gestion
+            du stock »). Le plus simple est de vous y connecter : vos données restent là où elles
+            sont.
+          </p>
+          <p id="service-inactif" class="attention" hidden>
+            Le service ne répond pas pour l’instant : redémarrez l’ordinateur si l’affichage échoue.
+          </p>
+          <button id="btn-service" class="principal" type="button">
+            Se connecter au serveur déjà installé (recommandé)
+          </button>
+        </div>
+
+        <div class="choix">
+          <button id="btn-choix-principal" class="carte" type="button">
+            <strong>Ce PC est le poste principal</strong>
+            <span
+              >Le stock est enregistré sur cet ordinateur. Il doit être allumé pour que les autres
+              postes, téléphones et tablettes y accèdent.</span
+            >
+          </button>
+          <button id="btn-choix-secondaire" class="carte" type="button">
+            <strong>Ce PC se connecte au poste principal</strong>
+            <span>Le stock est déjà installé sur un autre ordinateur du cabinet.</span>
+          </button>
+        </div>
+      </section>
+
+      <section id="etape-principal" hidden>
+        <h2>Poste principal</h2>
+        <p>
+          L’application va créer le stock sur cet ordinateur puis afficher l’assistant de
+          configuration du cabinet (compte administrateur, code de récupération).
+        </p>
+        <label class="case">
+          <input id="demarrage-auto" type="checkbox" checked />
+          Démarrer automatiquement à l’ouverture de session (recommandé : les autres postes trouvent
+          toujours le stock)
+        </label>
+        <p class="aide">
+          À la première ouverture, Windows ou macOS peut demander d’autoriser les connexions réseau
+          : acceptez pour les <strong>réseaux privés</strong> uniquement.
+        </p>
+        <div class="actions">
+          <button class="retour" type="button">Retour</button>
+          <button id="btn-principal" class="principal" type="button">Démarrer</button>
+        </div>
+      </section>
+
+      <section id="etape-secondaire" hidden>
+        <h2>Se connecter au poste principal</h2>
+        <p>
+          Sur le poste principal, ouvrez l’application puis
+          <strong>Administration › Système</strong> : l’adresse et l’empreinte du certificat y sont
+          affichées.
+        </p>
+        <label for="adresse">Nom ou adresse du poste principal</label>
+        <input
+          id="adresse"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="ex. : PC-ACCUEIL.local ou 192.168.1.20"
+        />
+        <div class="actions gauche">
+          <button id="btn-rechercher" type="button">Rechercher sur le réseau</button>
+        </div>
+        <ul id="resultats" class="resultats"></ul>
+        <p id="erreur-adresse" class="erreur" role="alert" hidden></p>
+        <div class="actions">
+          <button class="retour" type="button">Retour</button>
+          <button id="btn-ca" class="principal" type="button">Continuer</button>
+        </div>
+      </section>
+
+      <section id="etape-empreinte" hidden>
+        <h2>Vérifier l’empreinte</h2>
+        <p>
+          Comparez cette empreinte avec celle affichée sur le poste principal (<strong
+            >Administration › Système › Empreinte du certificat</strong
+          >). Elles doivent être <strong>identiques</strong>.
+        </p>
+        <p>Poste : <strong id="hote"></strong></p>
+        <ol id="empreinte" class="empreinte"></ol>
+        <p id="erreur-empreinte" class="erreur" role="alert" hidden></p>
+        <div class="actions">
+          <button id="btn-differe" type="button">Elles sont différentes</button>
+          <button id="btn-confirmer" class="principal" type="button">Elles sont identiques</button>
+        </div>
+        <p class="aide">
+          Si elles diffèrent, ne continuez pas : un autre appareil se fait peut-être passer pour le
+          poste principal. Prévenez la personne qui gère l’informatique du cabinet.
+        </p>
+      </section>
+
+      <p id="occupe" class="occupe" role="status" hidden>Veuillez patienter…</p>
+    </main>
+  </body>
+</html>

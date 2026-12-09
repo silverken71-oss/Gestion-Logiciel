@@ -1,0 +1,24 @@
+{
+  "name": "@gestion-stock/desktop",
+  "version": "0.1.1",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "productName": "Gestion du stock",
+  "description": "Application de bureau (Electron) : gestion des stocks du cabinet médical",
+  "author": "Projet Gestion du stock",
+  "homepage": "https://github.com/silverken71-oss/gestion-logiciel",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/page-assistant/tsconfig.json",
+    "electron:install": "node ../node_modules/electron/install.js",
+    "dev": "node scripts/build.mjs && electron .",
+    "dist": "node scripts/build.mjs && electron-builder --config electron-builder.json --publish never",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  }
+}

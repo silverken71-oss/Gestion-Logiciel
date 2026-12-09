@@ -1,0 +1,397 @@
+/**
+ * Processus principal de l'application de bureau (ADR 0080).
+ *
+ *  - Premier lancement : assistant (poste principal / poste secondaire / service 0.1.x existant).
+ *  - Poste principal : lance le serveur existant (exécutable SEA embarqué) en processus enfant,
+ *    données dans le dossier utilisateur, écoute LAN HTTPS (CA locale) ; reste dans la zone de
+ *    notification quand la fenêtre est fermée ; lancement à l'ouverture de session.
+ *  - Poste secondaire : affiche le poste principal en HTTPS, CA du cabinet épinglée (TOFU).
+ * Une seule instance. Aucune intégration Node dans les pages ; voir `security.ts`.
+ */
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, Tray } from 'electron';
+import {
+  createWizardWindow,
+  registerWizardHandlers,
+  registerWizardScheme,
+  serveWizardFiles,
+} from './assistant.js';
+import { launchedHidden, setAutoStart } from './autostart.js';
+import {
+  appOrigin,
+  appUrl,
+  parseDesktopConfig,
+  type DesktopConfig,
+  type PrincipalConfig,
+} from './config.js';
+import { installGlobalGuards, allowOrigin, pinCa, setAppOrigin } from './security.js';
+import { resolveServerCommand, serverArgs } from './server-command.js';
+import { ServerProcess } from './server-process.js';
+import { deleteConfig, loadConfig, saveConfig } from './store.js';
+
+const SMOKE = process.env.GS_DESKTOP_SMOKE === '1';
+const SMOKE_TIMEOUT_MS = 120_000;
+const DIST = __dirname;
+const ICON = join(DIST, 'icons', 'icon.png');
+const APP_NAME = 'Gestion du stock';
+
+let config: DesktopConfig | null = null;
+let mainWindow: BrowserWindow | null = null;
+let wizardWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let server: ServerProcess | null = null;
+let quitting = false;
+let serverStopped = false;
+let trayHintShown = false;
+
+function iconPath(): string | undefined {
+  return existsSync(ICON) ? ICON : undefined;
+}
+
+function fail(message: string): void {
+  if (SMOKE) {
+    process.stderr.write(`GS_DESKTOP_SMOKE_FAIL ${message}\n`);
+    app.exit(1);
+    return;
+  }
+  dialog.showErrorBox(APP_NAME, message);
+}
+
+// ---------------------------------------------------------------- fenêtre de l'application
+
+function showMainWindow(): void {
+  if (!config) return;
+  if (!mainWindow) mainWindow = createAppWindow(config);
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function createAppWindow(current: DesktopConfig): BrowserWindow {
+  const icon = iconPath();
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    minWidth: 640,
+    minHeight: 480,
+    title: APP_NAME,
+    show: false,
+    autoHideMenuBar: true,
+    backgroundColor: '#ffffff',
+    ...(icon ? { icon } : {}),
+    webPreferences: {
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      nodeIntegrationInWorker: false,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      // Correcteur orthographique désactivé : il téléchargerait des dictionnaires sur Internet.
+      spellcheck: false,
+    },
+  });
+  const origin = appOrigin(current);
+  allowOrigin(win.webContents, origin);
+  win.once('ready-to-show', () => win.show());
+
+  win.on('close', (event) => {
+    if (quitting || current.mode !== 'principal') return;
+    // Poste principal : la fenêtre se ferme, le serveur continue pour les autres postes.
+    event.preventDefault();
+    win.hide();
+    if (!trayHintShown && tray && process.platform === 'win32') {
+      trayHintShown = true;
+      tray.displayBalloon({
+        title: APP_NAME,
+        content:
+          'Le stock reste disponible pour les autres postes. Pour quitter : clic droit sur l’icône.',
+      });
+    }
+  });
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+  });
+
+  win.webContents.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
+    if (!isMainFrame || code === -3) return; // -3 : navigation annulée
+    void onLoadFailure(win, `${description} (${code}) — ${url}`);
+  });
+
+  if (SMOKE) win.webContents.once('did-finish-load', () => void smokeCheck(win, origin));
+
+  void win.loadURL(appUrl(current));
+  return win;
+}
+
+/**
+ * Test de démarrage : vérifie DANS la page que Node n'est pas exposé, que le contexte est
+ * sécurisé (WebCrypto du coffre hors ligne) et que le service worker (mode hors ligne) s'active.
+ */
+async function smokeCheck(win: BrowserWindow, origin: string): Promise<void> {
+  const url = win.webContents.getURL();
+  if (!url.startsWith(origin)) return fail(`adresse inattendue : ${url}`);
+  const probe = `(async () => {
+    const sw = await Promise.race([
+      navigator.serviceWorker.ready.then(() => 'actif'),
+      new Promise((r) => setTimeout(() => r('absent'), 20000)),
+    ]);
+    return [typeof require, typeof process, String(window.isSecureContext),
+      typeof crypto.subtle, sw].join(' ');
+  })()`;
+  const result = String(await win.webContents.executeJavaScript(probe));
+  process.stdout.write(
+    `GS_DESKTOP_SMOKE_OK url=${url} titre=${JSON.stringify(win.webContents.getTitle())} ` +
+      `page=[${result}]\n`,
+  );
+  app.quit();
+}
+
+async function onLoadFailure(win: BrowserWindow, detail: string): Promise<void> {
+  if (SMOKE) return fail(`chargement impossible : ${detail}`);
+  const secondary = config?.mode !== 'principal';
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'warning',
+    title: APP_NAME,
+    message: secondary
+      ? 'Le poste principal ne répond pas.'
+      : 'L’application ne parvient pas à afficher le stock.',
+    detail: secondary
+      ? 'Vérifiez que l’application est ouverte sur le poste principal et que ce poste est sur le réseau du cabinet.\n\n' +
+        detail
+      : detail,
+    buttons: ['Réessayer', 'Changer de mode…', 'Quitter'],
+    defaultId: 0,
+    cancelId: 2,
+  });
+  if (response === 0 && config) void win.loadURL(appUrl(config));
+  else if (response === 1) await changeMode();
+  else app.quit();
+}
+
+// ---------------------------------------------------------------- menus
+
+async function changeMode(): Promise<void> {
+  const { response } = await dialog.showMessageBox({
+    type: 'question',
+    title: APP_NAME,
+    message: 'Changer le rôle de ce poste ?',
+    detail:
+      'L’assistant de premier lancement s’ouvrira au redémarrage de l’application. Les données du stock ne sont pas supprimées.',
+    buttons: ['Changer', 'Annuler'],
+    defaultId: 1,
+    cancelId: 1,
+  });
+  if (response !== 0) return;
+  deleteConfig(app.getPath('userData'));
+  setAutoStart(false);
+  app.relaunch();
+  app.quit();
+}
+
+function buildAppMenu(): void {
+  const template: Electron.MenuItemConstructorOptions[] = [
+    ...(process.platform === 'darwin' ? [{ label: APP_NAME, role: 'appMenu' as const }] : []),
+    {
+      label: 'Fichier',
+      submenu: [
+        { label: 'Recharger', accelerator: 'CmdOrCtrl+R', click: () => mainWindow?.reload() },
+        { label: 'Changer de mode…', click: () => void changeMode() },
+        { type: 'separator' },
+        { label: 'Quitter', role: 'quit' },
+      ],
+    },
+    { label: 'Édition', role: 'editMenu' },
+    {
+      label: 'Affichage',
+      submenu: [
+        { label: 'Taille réelle', role: 'resetZoom' },
+        { label: 'Agrandir', role: 'zoomIn' },
+        { label: 'Réduire', role: 'zoomOut' },
+        { type: 'separator' },
+        { label: 'Plein écran', role: 'togglefullscreen' },
+      ],
+    },
+    { label: 'Fenêtre', role: 'windowMenu' },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+async function showAddresses(): Promise<void> {
+  const info = server?.info;
+  const urls = info?.urls ?? [];
+  const { response } = await dialog.showMessageBox({
+    type: 'info',
+    title: APP_NAME,
+    message: 'Adresse pour les autres postes',
+    detail:
+      (urls.length > 0
+        ? `Sur les autres ordinateurs, installez l’application et choisissez « Ce poste se connecte au poste principal », avec l’adresse :\n\n${urls.join('\n')}`
+        : 'Aucune adresse réseau détectée : ce PC est-il connecté au réseau du cabinet ?') +
+      `\n\nEmpreinte du certificat à confirmer :\n${info?.caFingerprint ?? '—'}\n\nTéléphones et tablettes : ouvrez l’adresse dans le navigateur.`,
+    buttons: urls.length > 0 ? ['Copier l’adresse', 'Fermer'] : ['Fermer'],
+    defaultId: 0,
+  });
+  if (urls.length > 0 && response === 0) await clipboard.writeText(urls[0]!);
+}
+
+function createTray(current: PrincipalConfig): void {
+  const file = join(DIST, 'icons', process.platform === 'darwin' ? 'trayTemplate.png' : 'tray.png');
+  tray = new Tray(existsSync(file) ? nativeImage.createFromPath(file) : nativeImage.createEmpty());
+  tray.setToolTip(`${APP_NAME} — poste principal`);
+  const render = (autoStart: boolean): void => {
+    tray?.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: 'Ouvrir Gestion du stock', click: showMainWindow },
+        { label: 'Adresse pour les autres postes…', click: () => void showAddresses() },
+        { type: 'separator' },
+        {
+          label: 'Lancer à l’ouverture de session',
+          type: 'checkbox',
+          checked: autoStart,
+          click: (item) => {
+            const next: PrincipalConfig = { ...current, autoStart: item.checked };
+            saveConfig(app.getPath('userData'), next);
+            config = next;
+            setAutoStart(next.autoStart);
+            render(next.autoStart);
+          },
+        },
+        { type: 'separator' },
+        { label: 'Quitter (arrête le stock pour tous les postes)', click: () => app.quit() },
+      ]),
+    );
+  };
+  render(current.autoStart);
+  if (process.platform !== 'darwin') tray.on('click', showMainWindow);
+}
+
+// ---------------------------------------------------------------- modes
+
+async function startPrincipal(current: PrincipalConfig, hidden: boolean): Promise<void> {
+  const userData = app.getPath('userData');
+  const command = resolveServerCommand({
+    packaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    repoRoot: join(DIST, '..', '..'),
+    platform: process.platform,
+    exists: existsSync,
+  });
+  server = new ServerProcess({
+    command,
+    args: serverArgs(join(userData, 'donnees'), current.httpPort, current.httpsPort),
+    httpPort: current.httpPort,
+    logFile: join(userData, 'journaux', 'serveur.log'),
+    onFatal: (lines) =>
+      fail(`Le serveur du stock s’est arrêté et n’a pas pu redémarrer.\n\n${lines}`),
+  });
+  createTray(current);
+  if (!SMOKE) setAutoStart(current.autoStart);
+  try {
+    await server.start();
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    fail(
+      'Le serveur du stock n’a pas pu démarrer.\n\n' +
+        'Si l’ancienne version (service « Gestion du stock ») est encore installée sur ce PC, utilisez Fichier › Changer de mode et choisissez « Se connecter au serveur déjà installé ».\n\n' +
+        `Détail : ${detail}\nJournal : ${join(userData, 'journaux', 'serveur.log')}`,
+    );
+    if (!SMOKE) await changeMode();
+    return;
+  }
+  if (!hidden) showMainWindow();
+}
+
+async function startMode(current: DesktopConfig, hidden: boolean): Promise<void> {
+  config = current;
+  setAppOrigin(appOrigin(current));
+  pinCa(current.mode === 'secondaire' ? { host: current.host, caPem: current.caPem } : null);
+  if (current.mode === 'principal') await startPrincipal(current, hidden);
+  else showMainWindow();
+}
+
+/** Test de démarrage : poste principal (défaut) ou configuration fournie (poste secondaire). */
+function smokeConfig(): DesktopConfig {
+  const provided = process.env.GS_DESKTOP_SMOKE_CONFIG;
+  if (provided) {
+    const parsed = parseDesktopConfig(JSON.parse(provided));
+    if (!parsed) throw new Error('GS_DESKTOP_SMOKE_CONFIG invalide');
+    return parsed;
+  }
+  return {
+    version: 1,
+    mode: 'principal',
+    autoStart: false,
+    httpPort: Number(process.env.GS_DESKTOP_SMOKE_HTTP_PORT ?? 18080),
+    httpsPort: Number(process.env.GS_DESKTOP_SMOKE_HTTPS_PORT ?? 18443),
+  };
+}
+
+// ---------------------------------------------------------------- cycle de vie
+
+registerWizardScheme();
+if (SMOKE && process.env.GS_DESKTOP_USER_DATA) {
+  app.setPath('userData', process.env.GS_DESKTOP_USER_DATA);
+} else if (!app.isPackaged) {
+  // Développement : jamais les données de l'application installée.
+  app.setPath('userData', join(app.getPath('appData'), `${APP_NAME} (développement)`));
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (wizardWindow) wizardWindow.focus();
+    else showMainWindow();
+  });
+
+  app.on('before-quit', (event) => {
+    quitting = true;
+    if (server && !serverStopped) {
+      event.preventDefault();
+      void server.stop().finally(() => {
+        serverStopped = true;
+        app.quit();
+      });
+    }
+  });
+
+  app.on('window-all-closed', () => {
+    if (config?.mode === 'principal' && !quitting) return; // reste dans la zone de notification
+    if (!config && wizardWindow === null) app.quit();
+    if (config && config.mode !== 'principal') app.quit();
+  });
+
+  app.on('activate', () => {
+    if (config && !wizardWindow) showMainWindow();
+  });
+
+  void app.whenReady().then(async () => {
+    installGlobalGuards();
+    serveWizardFiles(join(DIST, 'assistant'));
+    buildAppMenu();
+    if (SMOKE) {
+      setTimeout(() => fail('délai dépassé'), SMOKE_TIMEOUT_MS).unref();
+      await startMode(smokeConfig(), false);
+      return;
+    }
+    const saved = loadConfig(app.getPath('userData'));
+    if (saved) {
+      await startMode(saved, launchedHidden(process.argv));
+      return;
+    }
+    registerWizardHandlers((chosen) => {
+      saveConfig(app.getPath('userData'), chosen);
+      const win = wizardWindow;
+      wizardWindow = null;
+      void startMode(chosen, false).then(() => win?.destroy());
+    });
+    wizardWindow = createWizardWindow(join(DIST, 'preload.cjs'), iconPath());
+    wizardWindow.on('closed', () => {
+      if (wizardWindow) {
+        wizardWindow = null;
+        if (!config) app.quit();
+      }
+    });
+  });
+}

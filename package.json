@@ -12,6 +12,7 @@
     "shared",
     "server",
     "web",
+    "desktop",
     "e2e"
   ],
   "scripts": {
@@ -24,6 +25,9 @@
     "e2e:offline": "npm run build && npm run e2e:offline -w e2e",
     "audit:prod": "npm audit --omit=dev --audit-level=moderate",
     "build:sea": "npm run build -w web && node packaging/sea/build-sea.mjs",
+    "desktop:dev": "npm run build -w web && npm run electron:install -w desktop && npm run dev -w desktop",
+    "desktop:dist": "npm run build:sea && npm run dist -w desktop --",
+    "desktop:smoke": "npm run smoke -w desktop --",
     "check:no-native": "node scripts/check-no-native.mjs",
     "docs:guide": "node scripts/build-guide-pdf.mjs"
   },
