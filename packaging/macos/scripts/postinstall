@@ -17,34 +17,62 @@ LOG="/var/log/gestion-stock.log"
 LABEL="fr.gestion-stock"
 PLIST="/Library/LaunchDaemons/${LABEL}.plist"
 
-# --- Utilisateur et groupe système (identifiant libre dans la plage 200-400, comme les _daemons) ---
-if ! dscl . -read "/Users/${SERVICE_USER}" >/dev/null 2>&1; then
-  uid=200
-  while dscl . -list /Users UniqueID | awk '{print $2}' | grep -qx "${uid}"; do uid=$((uid + 1)); done
+# --- Utilisateur et groupe système dédiés ---
+# Identifiant libre À LA FOIS comme UID et comme GID (plage 300-499, hors des comptes système
+# 200-299 d'Apple). Correctif 0.1.2 : la 0.1.1 ne vérifiait que les UID ; l'UID 201 retenu
+# correspondait au GID du groupe _guest, et le compte de service se retrouvait dans ce groupe.
+id_is_free() {
+  ! dscl . -list /Users UniqueID | awk '{print $2}' | grep -qx "$1" &&
+    ! dscl . -list /Groups PrimaryGroupID | awk '{print $2}' | grep -qx "$1"
+}
+free_id() {
+  local i
+  for i in $(seq 300 499); do
+    if id_is_free "${i}"; then echo "${i}"; return 0; fi
+  done
+  return 1
+}
+group_gid() { dscl . -read "/Groups/${SERVICE_USER}" PrimaryGroupID 2>/dev/null | awk '{print $2}'; }
+gid_shared() { [ "$(dscl . -list /Groups PrimaryGroupID | awk -v g="$1" '$2 == g' | wc -l)" -gt 1 ]; }
+
+gid="$(group_gid)"
+if [ -z "${gid}" ] || gid_shared "${gid}"; then
+  gid="$(free_id)" || { echo "Aucun identifiant libre pour le compte de service" >&2; exit 1; }
   dscl . -create "/Groups/${SERVICE_USER}"
-  dscl . -create "/Groups/${SERVICE_USER}" PrimaryGroupID "${uid}"
+  dscl . -create "/Groups/${SERVICE_USER}" PrimaryGroupID "${gid}"
+  dscl . -create "/Groups/${SERVICE_USER}" RealName "Gestion des stocks"
+fi
+if ! dscl . -read "/Users/${SERVICE_USER}" >/dev/null 2>&1; then
+  uid="$(free_id)" || { echo "Aucun identifiant libre pour le compte de service" >&2; exit 1; }
   dscl . -create "/Users/${SERVICE_USER}"
   dscl . -create "/Users/${SERVICE_USER}" UniqueID "${uid}"
-  dscl . -create "/Users/${SERVICE_USER}" PrimaryGroupID "${uid}"
   dscl . -create "/Users/${SERVICE_USER}" UserShell /usr/bin/false
   dscl . -create "/Users/${SERVICE_USER}" RealName "Gestion des stocks"
   dscl . -create "/Users/${SERVICE_USER}" NFSHomeDirectory /var/empty
   dscl . -create "/Users/${SERVICE_USER}" IsHidden 1
 fi
+# Toujours (re)poser le groupe principal : répare aussi une installation 0.1.1.
+dscl . -create "/Users/${SERVICE_USER}" PrimaryGroupID "${gid}"
 
 # --- Dossiers, droits ---
 mkdir -p "${DATA_DIR}"
-chown -R "${SERVICE_USER}:${SERVICE_USER}" "${DATA_DIR}"
+chown -R "${SERVICE_USER}:${gid}" "${DATA_DIR}"
 chmod 700 "${DATA_DIR}"
 touch "${LOG}"
 # Mise à jour d'une version antérieure : purge des jetons qu'elle avait écrits dans le journal.
 sed -i '' -E '/Jeton d.{1,3}installation/d' "${LOG}" 2>/dev/null || true
-chown "${SERVICE_USER}:${SERVICE_USER}" "${LOG}"
+chown "${SERVICE_USER}:${gid}" "${LOG}"
 chmod 600 "${LOG}"
 chown -R root:wheel "${APP_DIR}"
 chmod 755 "${APP_DIR}" "${APP_DIR}/gestion-stock"
 chown root:wheel "${PLIST}"
 chmod 644 "${PLIST}"
+
+# Vérification : le service doit posséder son dossier de données, sinon il ne peut pas démarrer.
+if [ "$(stat -f%Su "${DATA_DIR}")" != "${SERVICE_USER}" ] || [ "$(stat -f%Su "${LOG}")" != "${SERVICE_USER}" ]; then
+  echo "Droits du dossier de données incorrects : installation interrompue" >&2
+  exit 1
+fi
 
 # --- Raccourci Web dans Applications (localhost : HTTP accepté sans certificat) ---
 cat > "/Applications/Ouvrir le stock.webloc" <<'EOF'

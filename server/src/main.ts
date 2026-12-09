@@ -11,6 +11,7 @@
  * automatiquement, job `cert-check`) ; HTTP sur 8080 limité à la boucle locale (application), à la
  * page de téléchargement de la CA et à la redirection vers HTTPS (`tls/plain-http.ts`).
  */
+import { hasExplicitEntry } from './runtime/entry-flag.js';
 import { mkdirSync } from 'node:fs';
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
 import type { Server as TlsServer } from 'node:tls';
@@ -406,7 +407,11 @@ export async function main(argv: readonly string[], env: NodeJS.ProcessEnv): Pro
 }
 
 /* c8 ignore next 5 */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  !hasExplicitEntry() &&
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   void main(process.argv.slice(2), process.env).then((code) => {
     process.exitCode = code;
   });
