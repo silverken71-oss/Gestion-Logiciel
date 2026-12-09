@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isPrivateIPv4, parseServerAddress } from '../src/address.js';
 import { appOrigin, appUrl, parseDesktopConfig } from '../src/config.js';
@@ -148,7 +149,7 @@ describe('serveur du poste principal', () => {
       /server[\\/]gestion-stock\.exe$/,
     );
     expect(resolveServerCommand({ ...base, packaged: true, platform: 'darwin' })).toEqual({
-      command: '/app/resources/server/gestion-stock',
+      command: join('/app/resources', 'server', 'gestion-stock'),
       args: [],
     });
   });
@@ -160,10 +161,10 @@ describe('serveur du poste principal', () => {
       platform: 'linux',
       exists: () => true,
     });
-    expect(built.command).toBe('/depot/packaging/sea/dist/gestion-stock');
+    expect(built.command).toBe(join('/depot', 'packaging', 'sea', 'dist', 'gestion-stock'));
     const ts = resolveServerCommand({ ...base, packaged: false, platform: 'linux' });
     expect(ts.command).toBe('node');
-    expect(ts.args.at(-1)).toBe('/depot/server/src/main.ts');
+    expect(ts.args.at(-1)).toBe(join('/depot', 'server', 'src', 'main.ts'));
   });
 
   it('arguments : écoute LAN, données du poste', () => {
