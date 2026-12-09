@@ -16,11 +16,22 @@ describe('postinstall macOS', () => {
 
   it('protège le journal du service (0600, compte de service, pas le groupe wheel)', () => {
     expect(SCRIPT).toContain('chmod 600 "${LOG}"');
-    expect(SCRIPT).toContain('chown "${SERVICE_USER}:${SERVICE_USER}" "${LOG}"');
+    expect(SCRIPT).toContain('chown "${SERVICE_USER}:${gid}" "${LOG}"');
     expect(SCRIPT).not.toMatch(/chown "\$\{SERVICE_USER\}:wheel" "\$\{LOG\}"/);
   });
 
   it('documente la relecture par `print-setup-token`', () => {
     expect(SCRIPT).toContain('print-setup-token');
+  });
+
+  it('choisit un identifiant libre comme UID ET comme GID (régression 0.1.1 : GID de _guest)', () => {
+    expect(SCRIPT).toMatch(/dscl \. -list \/Groups PrimaryGroupID/);
+    expect(SCRIPT).toMatch(/seq 300 499/);
+    expect(SCRIPT).toContain('dscl . -create "/Users/${SERVICE_USER}" PrimaryGroupID "${gid}"');
+  });
+
+  it('vérifie que le compte de service possède son dossier de données', () => {
+    expect(SCRIPT).toContain('chown -R "${SERVICE_USER}:${gid}" "${DATA_DIR}"');
+    expect(SCRIPT).toMatch(/stat -f%Su "\$\{DATA_DIR\}"/);
   });
 });
