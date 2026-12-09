@@ -90,7 +90,9 @@ jobs:
           node-version: '24.x'
       - name: Vulnérabilités des dépendances de production (bloquant)
         run: npm audit --omit=dev --audit-level=moderate
-      - name: Vulnérabilités des outils de développement (rapport)
-        run: npm audit --audit-level=high || true
+      # RT3-08 : outillage de build (electron-builder) sans vulnérabilité critique ni haute ;
+      # `overrides.tar` dans package.json (app-builder-lib et node-gyp exigent encore tar 7).
+      - name: Vulnérabilités des outils de développement (bloquant au-delà de « modérée »)
+        run: npm audit --audit-level=high
       - name: Signatures et provenance du registre
         run: npm ci --ignore-scripts && npm audit signatures
