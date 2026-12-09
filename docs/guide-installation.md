@@ -54,7 +54,7 @@ Ces étapes ne sont à faire qu'une fois par ordinateur.
 **Fermer la fenêtre n'arrête pas le stock** : l'application reste active, avec son icône dans la **zone de notification** (en bas à droite sous Windows, parfois derrière la flèche « ^ ») ou dans la **barre des menus** en haut de l'écran du Mac. Clic sur cette icône :
 
 - **Ouvrir Gestion du stock** ;
-- **Adresse pour les autres postes…** : l'adresse à saisir sur les postes secondaires et l'empreinte du certificat ;
+- **Adresse pour les autres postes…** : l'adresse et le **code de vérification** à saisir sur les postes secondaires (le code est aussi affiché directement dans ce menu, et dans le logiciel : **Administration › Système**) ;
 - **Lancer à l'ouverture de session** : coché par défaut ;
 - **Quitter** : arrête le stock pour **tous** les postes.
 
@@ -65,11 +65,15 @@ Les données sont enregistrées dans le dossier de l'utilisateur qui a ouvert la
 ## 3. Les postes secondaires (les autres ordinateurs)
 
 1. Installez l'application (partie 1), puis choisissez **« Ce PC se connecte au poste principal »**.
-2. Saisissez l'**adresse du poste principal**. Pour la connaître : sur le poste principal, clic sur l'icône de l'application › **Adresse pour les autres postes…** (ou, dans le logiciel, **Administration › Système**). Par exemple `PC-ACCUEIL.local` ou `192.168.1.20`.
-   Vous pouvez aussi cliquer sur **« Rechercher sur le réseau »** puis sur l'adresse trouvée.
-3. L'application affiche une **empreinte** (8 groupes de chiffres et de lettres). **Comparez-la** avec l'**« Empreinte du certificat »** affichée sur le poste principal (**Administration › Système**, ou **Adresse pour les autres postes…**).
-   - Elles sont **identiques** : cliquez sur **« Elles sont identiques »**. C'est terminé.
-   - Elles **diffèrent** : cliquez sur **« Elles sont différentes »** et ne continuez pas ; prévenez la personne qui gère l'informatique du cabinet (un autre appareil se fait peut-être passer pour le poste principal).
+2. Allez **devant le poste principal** : clic sur l'icône de l'application › **Adresse pour les autres postes…** (ou, dans le logiciel, **Administration › Système**). Notez :
+   - l'**adresse**, par exemple `PC-ACCUEIL.local` ou `192.168.1.20` ;
+   - le **code de vérification** : 16 lettres et chiffres en 4 groupes, par exemple `K7QF-2M9D-XR4T-8HWA`.
+3. Sur le poste secondaire, saisissez l'**adresse** puis le **code de vérification**, et cliquez sur **« Se connecter »**. Les majuscules, les espaces et les tirets n'ont pas d'importance ; la lettre O et le chiffre 0 sont équivalents, de même que I, L et 1.
+   Vous pouvez aussi cliquer sur **« Rechercher sur le réseau »** puis sur une adresse trouvée : ces adresses sont marquées **« non vérifié »**, car n'importe quel appareil du réseau peut répondre. C'est le **code** qui prouve qu'il s'agit bien du poste principal.
+4. - Le code est accepté : c'est terminé.
+   - L'application répond que **le code ne correspond pas** : vérifiez le code et l'adresse. Si le code est juste, **ne continuez pas** et prévenez la personne qui gère l'informatique du cabinet : un autre appareil se fait peut-être passer pour le poste principal.
+
+> Lisez toujours le code **sur l'écran du poste principal**. Ne saisissez jamais un code reçu par message, par courriel ou dicté au téléphone par une personne que vous ne connaissez pas.
 
 Ensuite, l'application s'ouvre directement sur le stock. Si le poste principal est éteint, elle le signale ; la consultation hors ligne (lecture seule) reste possible pour les utilisateurs déjà connectés sur ce poste.
 
@@ -79,9 +83,9 @@ Ensuite, l'application s'ouvre directement sur le stock. Si le poste principal e
 
 ## 4. Vous aviez la version 0.1 (service installé)
 
-Si la version 0.1 (« service Gestion des stocks » avec le raccourci « Ouvrir le stock ») est déjà installée sur le PC serveur, l'application le détecte au premier lancement et propose **« Se connecter au serveur déjà installé (recommandé) »** : choisissez-le. Vos données restent où elles sont, le service continue de tourner comme avant, et l'application remplace simplement le navigateur.
+Si la version 0.1 (« service Gestion des stocks » avec le raccourci « Ouvrir le stock ») est déjà installée sur le PC serveur, l'application le détecte au premier lancement et propose **« Se connecter au serveur déjà installé »** : choisissez-le. L'adresse `127.0.0.1` (« ce PC ») est déjà remplie ; saisissez le **code de vérification** affiché dans le logiciel (**Administration › Système**, en l'ouvrant dans le navigateur comme avant). Si cet écran n'affiche pas de code, mettez d'abord le service à jour avec l'installateur « service » de la même version. Vos données restent où elles sont, le service continue de tourner comme avant, et l'application remplace simplement le navigateur.
 
-Pour passer ensuite au mode « poste principal » (sans service) : dans le logiciel, **Administration › Sauvegardes**, créez et téléchargez une sauvegarde ; désinstallez l'ancienne version ; dans l'application, **Fichier › Changer de mode…** › **poste principal**, puis restaurez la sauvegarde avec le **code de récupération**. L'empreinte du certificat change : refaites la partie 3 sur les postes secondaires.
+Pour passer ensuite au mode « poste principal » (sans service) : dans le logiciel, **Administration › Sauvegardes**, créez et téléchargez une sauvegarde ; désinstallez l'ancienne version ; dans l'application, **Fichier › Changer de mode…** › **poste principal**, puis restaurez la sauvegarde avec le **code de récupération**. Le certificat et donc le **code de vérification** changent : refaites la partie 3 sur les postes secondaires.
 
 ---
 
@@ -124,10 +128,14 @@ Journal technique du poste principal : `journaux/serveur.log` dans le dossier de
 
 Téléchargez la nouvelle version et installez-la **par-dessus** l'ancienne (Windows : double-clic sur le nouveau fichier ; Mac : glissez la nouvelle application dans Applications et choisissez **Remplacer**). Quittez d'abord l'application (icône › Quitter). Une **sauvegarde automatique** est faite avant toute mise à jour du stock et vos données sont conservées. Les postes secondaires n'ont rien à refaire.
 
+L'application ne vérifie **pas** elle-même s'il existe une nouvelle version (elle n'envoie aucune requête sur Internet). Installez **chaque nouvelle version publiée**, sur tous les postes : elles contiennent aussi les correctifs de sécurité du moteur d'affichage. La version installée est indiquée dans **Administration › Système**.
+
 ## 8. Désinstaller
 
-- **Windows** : Paramètres > Applications > « Gestion du stock » > Désinstaller.
+- **Windows** : Paramètres > Applications > « Gestion du stock » > Désinstaller (le lancement à l'ouverture de session est retiré aussi).
 - **Mac** : quittez l'application, puis glissez-la de Applications vers la Corbeille.
+
+- **Linux (AppImage)** : supprimez le fichier `.AppImage` et, si le lancement automatique était activé, `~/.config/autostart/gestion-stock-bureau.desktop`.
 
 Vos **données ne sont jamais supprimées** automatiquement : elles restent dans le dossier indiqué en partie 2.
 
@@ -135,7 +143,7 @@ Vos **données ne sont jamais supprimées** automatiquement : elles restent dans
 
 ## Pour l'informaticien
 
-- **Application** : Electron, une seule instance ; ADR [0080](adr/0080-application-electron.md). Le poste principal lance l'exécutable du serveur embarqué (`resources/server/gestion-stock`) avec `--lan --data-dir <dossier utilisateur>/donnees` : HTTPS **8443**, HTTP **8080** (page du certificat et redirection ; application en clair sur `localhost` seulement). Configuration : `configuration-bureau.json` dans le dossier de l'application (le supprimer relance l'assistant).
+- **Application** : Electron, une seule instance ; ADR [0080](adr/0080-application-electron.md). Le poste principal lance l'exécutable du serveur embarqué (`resources/server/gestion-stock`) avec `--lan --data-dir <dossier utilisateur>/donnees` : HTTPS **8443**, HTTP **8080** (page du certificat et redirection ; application en clair sur `localhost` seulement). La fenêtre du poste principal affiche `https://127.0.0.1:8443` en n'acceptant que la CA locale de son dossier de données ; elle refuse de démarrer si un autre programme occupe déjà 8080 ou 8443, et refuse un exécutable serveur modifié ou un lancement avec des options inconnues (débogage, proxy…). Code de vérification des postes : dérivé de l'empreinte SHA-256 de la CA (aussi dans `journaux/serveur.log`). Configuration : `configuration-bureau.json` dans le dossier de l'application (le supprimer relance l'assistant).
 - **Poste secondaire** : la CA du cabinet est épinglée dans l'application seulement (rien n'est installé dans le magasin de certificats du système) ; seul l'hôte choisi est concerné.
 - **Linux** (bonus) : `GestionStock-Application-…-linux-x86_64.AppImage` (`chmod +x`, puis lancer ; démarrage automatique via `~/.config/autostart`).
 - **Installateurs « service » (intégrateurs)** : toujours publiés. Windows `GestionStock-Setup-….exe` (Inno Setup, service WinSW, données `C:\ProgramData\GestionStock`, règle de pare-feu profil Privé, droits administrateur), Mac `GestionStock-….pkg` (LaunchDaemon, données `/Library/Application Support/GestionStock`), Linux `gestion-stock-…-linux-….tar.gz` + `sudo ./install.sh` (systemd durci, `/var/lib/gestion-stock`). Le service démarre avec la machine, sans session ouverte ; le code d'installation s'obtient par `gestion-stock print-setup-token` exécuté avec les droits du service. Les postes s'y connectent avec l'application (mode secondaire) ou un navigateur.
