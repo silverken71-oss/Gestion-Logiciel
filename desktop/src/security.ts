@@ -1,10 +1,18 @@
 /**
  * Durcissement Electron (checklist officielle « Electron Security ») appliqué à TOUS les
  * contenus web : navigation limitée à l'origine autorisée, nouvelles fenêtres refusées (liens
- * http(s) externes ouverts dans le navigateur du système), `<webview>` interdit, permissions
+ * HTTPS externes proposés au navigateur du système après confirmation), `<webview>` interdit, permissions
  * refusées par défaut, épinglage de la CA du cabinet limité à l'hôte du poste principal.
  */
-import { app, session, shell, type Session, type WebContents } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  session,
+  shell,
+  type Session,
+  type WebContents,
+} from 'electron';
 import { externalLinkToOpen, isAllowedNavigation, isPermissionAllowed } from './navigation.js';
 import { decideCertificate, type PinnedCa } from './pinning.js';
 
@@ -21,17 +29,45 @@ export function setAppOrigin(origin: string | null): void {
   appOrigin = origin;
 }
 
-function openExternal(url: string, origin: string | undefined): void {
-  const target = externalLinkToOpen(url, origin ?? 'gs-app://aucune');
-  if (target) void shell.openExternal(target);
+/** Une seule demande d'ouverture à la fois : une page ne peut pas enchaîner les fenêtres. */
+let externalPromptOpen = false;
+
+/**
+ * RT3-09 : lien externe ouvert seulement depuis `window.open` / `target=_blank`, en HTTPS, et
+ * après confirmation explicite affichant l'hôte (le clic sur « Ouvrir » est le geste utilisateur).
+ * Jamais sur une navigation ou une redirection décidée par la page ou le serveur.
+ */
+async function confirmExternal(contents: WebContents, url: string): Promise<void> {
+  const target = externalLinkToOpen(url, allowedOrigins.get(contents) ?? 'gs-app://aucune');
+  if (!target || externalPromptOpen) return;
+  externalPromptOpen = true;
+  try {
+    const options: Electron.MessageBoxOptions = {
+      type: 'question',
+      title: 'Gestion du stock',
+      message: 'Ouvrir ce lien dans votre navigateur ?',
+      detail: `Site : ${new URL(target).host}\n\n${target}\n\nN’ouvrez que les liens que vous attendiez.`,
+      buttons: ['Ouvrir dans le navigateur', 'Annuler'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    };
+    const parent = BrowserWindow.fromWebContents(contents);
+    const { response } = parent
+      ? await dialog.showMessageBox(parent, options)
+      : await dialog.showMessageBox(options);
+    if (response === 0) await shell.openExternal(target);
+  } finally {
+    externalPromptOpen = false;
+  }
 }
 
 function guardContents(contents: WebContents): void {
   const onNavigate = (event: Electron.Event, url: string): void => {
     const origin = allowedOrigins.get(contents);
     if (origin && isAllowedNavigation(url, origin)) return;
+    // Hors origine : bloqué, sans ouverture externe (RT3-09).
     event.preventDefault();
-    openExternal(url, origin);
   };
   contents.on('will-navigate', onNavigate);
   contents.on('will-redirect', onNavigate);
@@ -40,7 +76,7 @@ function guardContents(contents: WebContents): void {
     if (!origin || !isAllowedNavigation(details.url, origin)) details.preventDefault();
   });
   contents.setWindowOpenHandler(({ url }) => {
-    openExternal(url, allowedOrigins.get(contents));
+    void confirmExternal(contents, url);
     return { action: 'deny' };
   });
   contents.on('will-attach-webview', (event) => event.preventDefault());

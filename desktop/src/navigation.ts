@@ -27,9 +27,10 @@ export function isAllowedNavigation(url: string, appOrigin: string): boolean {
 }
 
 /**
- * Lien à ouvrir dans le navigateur du système (`window.open`, `target=_blank`) : http(s) seulement,
- * sans identifiants, hors origine de l'application (qui ne s'ouvre jamais dans une 2e fenêtre).
- * Renvoie l'URL normalisée, ou `null` si le lien est ignoré.
+ * Lien proposable au navigateur du système (`window.open`, `target=_blank` uniquement, jamais une
+ * navigation ni une redirection, RT3-09) : HTTPS seulement, sans identifiants, hors origine de
+ * l'application (qui ne s'ouvre jamais dans une 2e fenêtre). L'ouverture est ensuite confirmée
+ * par l'utilisateur (`security.ts`). Renvoie l'URL normalisée, ou `null` si le lien est ignoré.
  */
 export function externalLinkToOpen(url: string, appOrigin: string): string | null {
   let u: URL;
@@ -38,7 +39,7 @@ export function externalLinkToOpen(url: string, appOrigin: string): string | nul
   } catch {
     return null;
   }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  if (u.protocol !== 'https:') return null;
   if (u.username || u.password) return null;
   if (sameOrigin(u.href, appOrigin)) return null;
   return u.href;
