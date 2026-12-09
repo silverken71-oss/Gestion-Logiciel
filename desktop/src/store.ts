@@ -1,5 +1,5 @@
 /** Lecture / écriture de la configuration (JSON, droits 0600, écriture atomique). */
-import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONFIG_FILE, parseDesktopConfig, type DesktopConfig } from './config.js';
 
@@ -12,6 +12,7 @@ export function loadConfig(dir: string): DesktopConfig | null {
 }
 
 export function saveConfig(dir: string, config: DesktopConfig): void {
+  mkdirSync(dir, { recursive: true });
   const file = join(dir, CONFIG_FILE);
   const tmp = `${file}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });

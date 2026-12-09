@@ -226,7 +226,7 @@ async function showAddresses(): Promise<void> {
     message: 'Adresse pour les autres postes',
     detail:
       (urls.length > 0
-        ? `Sur les autres ordinateurs, installez l’application et choisissez « Ce poste se connecte au poste principal », avec l’adresse :\n\n${urls.join('\n')}`
+        ? `Sur les autres ordinateurs, installez l’application et choisissez « Ce PC se connecte au poste principal », avec l’adresse :\n\n${urls.join('\n')}`
         : 'Aucune adresse réseau détectée : ce PC est-il connecté au réseau du cabinet ?') +
       `\n\nEmpreinte du certificat à confirmer :\n${info?.caFingerprint ?? '—'}\n\nTéléphones et tablettes : ouvrez l’adresse dans le navigateur.`,
     buttons: urls.length > 0 ? ['Copier l’adresse', 'Fermer'] : ['Fermer'],
