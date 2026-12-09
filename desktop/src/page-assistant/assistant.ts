@@ -2,15 +2,13 @@
  * Script de la page de l'assistant (navigateur, bac à sable). Seul accès au processus principal :
  * `window.gsBureau`, exposé par le préchargement. Aucun HTML injecté (textContent uniquement).
  */
-import type { EtatAssistant, ReponseCa, ReponseSimple } from '../channels.js';
+import type { EtatAssistant, ReponseSimple } from '../channels.js';
 
 interface GsBureau {
   etat(): Promise<EtatAssistant | ReponseSimple>;
   choisirPrincipal(autoStart: boolean): Promise<ReponseSimple>;
-  choisirServiceLocal(): Promise<ReponseSimple>;
   rechercher(): Promise<string[]>;
-  recupererCa(adresse: string): Promise<ReponseCa>;
-  confirmer(adresse: string, empreinte: string): Promise<ReponseSimple>;
+  connecter(adresse: string, code: string): Promise<ReponseSimple>;
 }
 
 declare global {
@@ -19,7 +17,7 @@ declare global {
   }
 }
 
-const ETAPES = ['etape-choix', 'etape-principal', 'etape-secondaire', 'etape-empreinte'] as const;
+const ETAPES = ['etape-choix', 'etape-principal', 'etape-secondaire'] as const;
 type Etape = (typeof ETAPES)[number];
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -53,28 +51,21 @@ async function occupe<T>(travail: () => Promise<T>): Promise<T> {
   }
 }
 
-let empreinteAffichee = '';
+/** Mise en forme pendant la saisie : 4 groupes de 4 caractères séparés par des tirets. */
+function formaterCode(valeur: string): string {
+  const brut = valeur
+    .toUpperCase()
+    .replace(/[^0-9A-Z]/g, '')
+    .slice(0, 16);
+  return (brut.match(/.{1,4}/g) ?? []).join('-');
+}
 
-async function demanderCa(): Promise<void> {
+async function connecter(): Promise<void> {
   message('erreur-adresse', null);
   const adresse = el<HTMLInputElement>('adresse').value;
-  const reponse = await occupe(() => window.gsBureau.recupererCa(adresse));
-  if (!reponse.ok) {
-    message('erreur-adresse', reponse.erreur);
-    return;
-  }
-  empreinteAffichee = reponse.empreinte;
-  el('hote').textContent = reponse.hote;
-  const liste = el('empreinte');
-  liste.replaceChildren(
-    ...reponse.groupes.map((g) => {
-      const li = document.createElement('li');
-      li.textContent = g;
-      return li;
-    }),
-  );
-  message('erreur-empreinte', null);
-  afficher('etape-empreinte');
+  const code = el<HTMLInputElement>('code').value;
+  const reponse = await occupe(() => window.gsBureau.connecter(adresse, code));
+  if (!reponse.ok) message('erreur-adresse', reponse.erreur);
 }
 
 async function rechercher(): Promise<void> {
@@ -82,6 +73,7 @@ async function rechercher(): Promise<void> {
   const trouves = await occupe(() => window.gsBureau.rechercher());
   const liste = el('resultats');
   liste.replaceChildren();
+  el('resultats-aide').hidden = trouves.length === 0;
   if (trouves.length === 0) {
     message(
       'erreur-adresse',
@@ -93,27 +85,29 @@ async function rechercher(): Promise<void> {
     const li = document.createElement('li');
     const bouton = document.createElement('button');
     bouton.type = 'button';
-    bouton.textContent = ip;
+    bouton.textContent = `${ip} (non vérifié)`;
     bouton.addEventListener('click', () => {
       el<HTMLInputElement>('adresse').value = ip;
-      void demanderCa();
+      el<HTMLInputElement>('code').focus();
     });
     li.append(bouton);
     liste.append(li);
   }
 }
 
+function versSecondaire(serviceLocal: boolean): void {
+  el('service-local-aide').hidden = !serviceLocal;
+  el<HTMLInputElement>('adresse').value = serviceLocal ? '127.0.0.1' : '';
+  message('erreur-adresse', null);
+  afficher('etape-secondaire');
+}
+
 async function demarrer(): Promise<void> {
   const etat = await window.gsBureau.etat();
-  if ('serviceExistant' in etat && etat.serviceExistant) {
-    el('service-existant').hidden = false;
-    el('service-inactif').hidden = etat.serviceActif;
-  }
-  el('btn-service').addEventListener('click', () => {
-    void occupe(() => window.gsBureau.choisirServiceLocal());
-  });
+  if ('serviceExistant' in etat && etat.serviceExistant) el('service-existant').hidden = false;
+  el('btn-service').addEventListener('click', () => versSecondaire(true));
   el('btn-choix-principal').addEventListener('click', () => afficher('etape-principal'));
-  el('btn-choix-secondaire').addEventListener('click', () => afficher('etape-secondaire'));
+  el('btn-choix-secondaire').addEventListener('click', () => versSecondaire(false));
   for (const bouton of Array.from(document.querySelectorAll('button.retour'))) {
     bouton.addEventListener('click', () => afficher('etape-choix'));
   }
@@ -122,24 +116,16 @@ async function demarrer(): Promise<void> {
     void occupe(() => window.gsBureau.choisirPrincipal(auto));
   });
   el('btn-rechercher').addEventListener('click', () => void rechercher());
-  el('btn-ca').addEventListener('click', () => void demanderCa());
-  el('adresse').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') void demanderCa();
+  el('btn-connecter').addEventListener('click', () => void connecter());
+  const code = el<HTMLInputElement>('code');
+  code.addEventListener('input', () => {
+    code.value = formaterCode(code.value);
   });
-  el('btn-differe').addEventListener('click', () => {
-    empreinteAffichee = '';
-    afficher('etape-secondaire');
-    message(
-      'erreur-adresse',
-      'Connexion annulée : les empreintes diffèrent. Vérifiez l’adresse ou prévenez la personne qui gère l’informatique.',
-    );
-  });
-  el('btn-confirmer').addEventListener('click', () => {
-    const adresse = el<HTMLInputElement>('adresse').value;
-    void occupe(() => window.gsBureau.confirmer(adresse, empreinteAffichee)).then((r) => {
-      if (!r.ok) message('erreur-empreinte', r.erreur);
+  for (const id of ['adresse', 'code']) {
+    el(id).addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') void connecter();
     });
-  });
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => void demarrer());

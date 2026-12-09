@@ -7,6 +7,8 @@
  *    notification quand la fenêtre est fermée ; lancement à l'ouverture de session.
  *  - Poste secondaire : affiche le poste principal en HTTPS, CA du cabinet épinglée (TOFU).
  * Une seule instance. Aucune intégration Node dans les pages ; voir `security.ts`.
+ * Application installée : arguments de lancement en liste blanche (RT3-05) ; crochets du test de
+ * démarrage absents des paquets livrés (`__GS_TEST_HOOKS__`, RT3-04).
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,20 +19,24 @@ import {
   registerWizardScheme,
   serveWizardFiles,
 } from './assistant.js';
+import { DANGEROUS_SWITCHES, refusedArguments } from './args.js';
 import { launchedHidden, setAutoStart } from './autostart.js';
 import {
   appOrigin,
   appUrl,
+  LOCAL_HOST,
   parseDesktopConfig,
   type DesktopConfig,
   type PrincipalConfig,
 } from './config.js';
 import { installGlobalGuards, allowOrigin, pinCa, setAppOrigin } from './security.js';
-import { resolveServerCommand, serverArgs } from './server-command.js';
+import { resolveServerCommand, serverArgs, type ServerCommand } from './server-command.js';
 import { ServerProcess } from './server-process.js';
 import { deleteConfig, loadConfig, saveConfig } from './store.js';
+import { verificationCode } from '../../server/src/tls/verification-code.js';
 
-const SMOKE = process.env.GS_DESKTOP_SMOKE === '1';
+/** Test de démarrage : impossible dans un paquet livré (constante `false` à la construction). */
+const SMOKE = __GS_TEST_HOOKS__ ? process.env.GS_DESKTOP_SMOKE === '1' : false;
 const SMOKE_TIMEOUT_MS = 120_000;
 const DIST = __dirname;
 const ICON = join(DIST, 'icons', 'icon.png');
@@ -44,13 +50,14 @@ let server: ServerProcess | null = null;
 let quitting = false;
 let serverStopped = false;
 let trayHintShown = false;
+let refreshTray: (() => void) | null = null;
 
 function iconPath(): string | undefined {
   return existsSync(ICON) ? ICON : undefined;
 }
 
 function fail(message: string): void {
-  if (SMOKE) {
+  if (__GS_TEST_HOOKS__ && SMOKE) {
     process.stderr.write(`GS_DESKTOP_SMOKE_FAIL ${message}\n`);
     app.exit(1);
     return;
@@ -118,7 +125,8 @@ function createAppWindow(current: DesktopConfig): BrowserWindow {
     void onLoadFailure(win, `${description} (${code}) — ${url}`);
   });
 
-  if (SMOKE) win.webContents.once('did-finish-load', () => void smokeCheck(win, origin));
+  if (__GS_TEST_HOOKS__ && SMOKE)
+    win.webContents.once('did-finish-load', () => void smokeCheck(win, origin));
 
   void win.loadURL(appUrl(current));
   return win;
@@ -148,7 +156,7 @@ async function smokeCheck(win: BrowserWindow, origin: string): Promise<void> {
 }
 
 async function onLoadFailure(win: BrowserWindow, detail: string): Promise<void> {
-  if (SMOKE) return fail(`chargement impossible : ${detail}`);
+  if (__GS_TEST_HOOKS__ && SMOKE) return fail(`chargement impossible : ${detail}`);
   const secondary = config?.mode !== 'principal';
   const { response } = await dialog.showMessageBox(win, {
     type: 'warning',
@@ -228,11 +236,18 @@ async function showAddresses(): Promise<void> {
       (urls.length > 0
         ? `Sur les autres ordinateurs, installez l’application et choisissez « Ce PC se connecte au poste principal », avec l’adresse :\n\n${urls.join('\n')}`
         : 'Aucune adresse réseau détectée : ce PC est-il connecté au réseau du cabinet ?') +
-      `\n\nEmpreinte du certificat à confirmer :\n${info?.caFingerprint ?? '—'}\n\nTéléphones et tablettes : ouvrez l’adresse dans le navigateur.`,
+      `\n\nCode de vérification à saisir sur l’autre poste :\n${currentCode() ?? '—'}` +
+      `\n\nEmpreinte du certificat (téléphones et tablettes) :\n${info?.caFingerprint ?? '—'}\n\nTéléphones et tablettes : ouvrez l’adresse dans le navigateur.`,
     buttons: urls.length > 0 ? ['Copier l’adresse', 'Fermer'] : ['Fermer'],
     defaultId: 0,
   });
   if (urls.length > 0 && response === 0) await clipboard.writeText(urls[0]!);
+}
+
+/** Code de vérification du poste principal (RT3-03), dérivé de l'empreinte annoncée par le serveur. */
+function currentCode(): string | null {
+  const fp = server?.info.caFingerprint;
+  return fp ? verificationCode(fp) : null;
 }
 
 function createTray(current: PrincipalConfig): void {
@@ -244,6 +259,10 @@ function createTray(current: PrincipalConfig): void {
       Menu.buildFromTemplate([
         { label: 'Ouvrir Gestion du stock', click: showMainWindow },
         { label: 'Adresse pour les autres postes…', click: () => void showAddresses() },
+        {
+          label: `Code de vérification : ${currentCode() ?? 'au démarrage du stock'}`,
+          enabled: false,
+        },
         { type: 'separator' },
         {
           label: 'Lancer à l’ouverture de session',
@@ -263,32 +282,53 @@ function createTray(current: PrincipalConfig): void {
     );
   };
   render(current.autoStart);
+  refreshTray = () => render(config?.mode === 'principal' ? config.autoStart : current.autoStart);
   if (process.platform !== 'darwin') tray.on('click', showMainWindow);
 }
 
 // ---------------------------------------------------------------- modes
 
-async function startPrincipal(current: PrincipalConfig, hidden: boolean): Promise<void> {
-  const userData = app.getPath('userData');
-  const command = resolveServerCommand({
+/** Commande du serveur et empreinte attendue de l'exécutable (RT3-07). */
+function serverCommand(): { command: ServerCommand; expectedSha256: string | null } {
+  let command = resolveServerCommand({
     packaged: app.isPackaged,
     resourcesPath: process.resourcesPath,
     repoRoot: join(DIST, '..', '..'),
     platform: process.platform,
     exists: existsSync,
   });
+  if (__GS_TEST_HOOKS__ && SMOKE && process.env.GS_DESKTOP_SMOKE_SERVER) {
+    command = { command: process.env.GS_DESKTOP_SMOKE_SERVER, args: [] };
+  }
+  // Paquet : empreinte obligatoire. Développement : vérifiée si l'exécutable a été construit avant.
+  const embedded = __GS_SERVER_SHA256__;
+  if (app.isPackaged) return { command, expectedSha256: embedded };
+  return { command, expectedSha256: command.args.length === 0 && embedded ? embedded : null };
+}
+
+async function startPrincipal(current: PrincipalConfig, hidden: boolean): Promise<void> {
+  const userData = app.getPath('userData');
+  const dataDir = join(userData, 'donnees');
+  const { command, expectedSha256 } = serverCommand();
   server = new ServerProcess({
     command,
-    args: serverArgs(join(userData, 'donnees'), current.httpPort, current.httpsPort),
+    args: serverArgs(dataDir, current.httpPort, current.httpsPort),
     httpPort: current.httpPort,
+    httpsPort: current.httpsPort,
+    dataDir,
+    expectedSha256,
     logFile: join(userData, 'journaux', 'serveur.log'),
-    onFatal: (lines) =>
-      fail(`Le serveur du stock s’est arrêté et n’a pas pu redémarrer.\n\n${lines}`),
+    onFatal: (lines) => {
+      // Jamais de fenêtre laissée sur une adresse que notre serveur ne sert plus (RT3-01).
+      mainWindow?.destroy();
+      fail(`Le serveur du stock s’est arrêté et n’a pas pu redémarrer.\n\n${lines}`);
+    },
   });
   createTray(current);
-  if (!SMOKE) setAutoStart(current.autoStart);
+  if (!__GS_TEST_HOOKS__ || !SMOKE) setAutoStart(current.autoStart);
+  let caPem: string;
   try {
-    await server.start();
+    ({ caPem } = await server.start());
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     fail(
@@ -296,18 +336,25 @@ async function startPrincipal(current: PrincipalConfig, hidden: boolean): Promis
         'Si l’ancienne version (service « Gestion du stock ») est encore installée sur ce PC, utilisez Fichier › Changer de mode et choisissez « Se connecter au serveur déjà installé ».\n\n' +
         `Détail : ${detail}\nJournal : ${join(userData, 'journaux', 'serveur.log')}`,
     );
-    if (!SMOKE) await changeMode();
+    if (!__GS_TEST_HOOKS__ || !SMOKE) await changeMode();
     return;
   }
+  // RT3-01 : la fenêtre ne fait confiance, pour 127.0.0.1, qu'à la CA de NOTRE serveur.
+  pinCa({ host: LOCAL_HOST, caPem });
+  refreshTray?.(); // code de vérification désormais connu
   if (!hidden) showMainWindow();
 }
 
 async function startMode(current: DesktopConfig, hidden: boolean): Promise<void> {
   config = current;
   setAppOrigin(appOrigin(current));
-  pinCa(current.mode === 'secondaire' ? { host: current.host, caPem: current.caPem } : null);
-  if (current.mode === 'principal') await startPrincipal(current, hidden);
-  else showMainWindow();
+  if (current.mode === 'principal') {
+    pinCa(null);
+    await startPrincipal(current, hidden);
+  } else {
+    pinCa({ host: current.host, caPem: current.caPem });
+    showMainWindow();
+  }
 }
 
 /** Test de démarrage : poste principal (défaut) ou configuration fournie (poste secondaire). */
@@ -329,69 +376,96 @@ function smokeConfig(): DesktopConfig {
 
 // ---------------------------------------------------------------- cycle de vie
 
-registerWizardScheme();
-if (SMOKE && process.env.GS_DESKTOP_USER_DATA) {
-  app.setPath('userData', process.env.GS_DESKTOP_USER_DATA);
-} else if (!app.isPackaged) {
-  // Développement : jamais les données de l'application installée.
-  app.setPath('userData', join(app.getPath('appData'), `${APP_NAME} (développement)`));
+/**
+ * RT3-05 : application installée lancée avec un argument non prévu (`--remote-debugging-port`,
+ * `--js-flags`, `--proxy-server`…) → message et sortie immédiate, avant `ready` (le serveur
+ * DevTools n'est pas encore ouvert et aucune fenêtre n'existe).
+ */
+function launchRefusal(): string | null {
+  if (!app.isPackaged) return null;
+  const refused = [
+    ...refusedArguments(process.argv.slice(1), {
+      platform: process.platform,
+      testHooks: __GS_TEST_HOOKS__,
+    }),
+    ...DANGEROUS_SWITCHES.filter((name) => app.commandLine.hasSwitch(name)).map((n) => `--${n}`),
+  ];
+  if (refused.length === 0) return null;
+  const shown = [...new Set(refused)].map((a) => a.slice(0, 60)).join(' ');
+  return `Lancement refusé : argument(s) non autorisé(s) pour des raisons de sécurité (${shown}).\n\nUtilisez le raccourci « ${APP_NAME} » du menu Démarrer, du Dock ou du bureau. Si ce message apparaît à chaque ouverture, réinstallez l’application.`;
 }
 
-if (!app.requestSingleInstanceLock()) {
-  app.quit();
+const refusal = launchRefusal();
+if (refusal) {
+  process.stderr.write(`GS_DESKTOP_LAUNCH_REFUSED ${refusal}\n`);
+  // Boîte d'erreur (modale, avant `ready`) sauf en intégration continue, sans personne pour la fermer.
+  if (process.env.CI !== 'true') dialog.showErrorBox(APP_NAME, refusal);
+  app.exit(3);
 } else {
-  app.on('second-instance', () => {
-    if (wizardWindow) wizardWindow.focus();
-    else showMainWindow();
-  });
+  registerWizardScheme();
+  if (__GS_TEST_HOOKS__ && SMOKE && process.env.GS_DESKTOP_USER_DATA) {
+    app.setPath('userData', process.env.GS_DESKTOP_USER_DATA);
+  } else if (!app.isPackaged) {
+    // Développement : jamais les données de l'application installée.
+    app.setPath('userData', join(app.getPath('appData'), `${APP_NAME} (développement)`));
+  }
 
-  app.on('before-quit', (event) => {
-    quitting = true;
-    if (server && !serverStopped) {
-      event.preventDefault();
-      void server.stop().finally(() => {
-        serverStopped = true;
-        app.quit();
-      });
-    }
-  });
-
-  app.on('window-all-closed', () => {
-    if (config?.mode === 'principal' && !quitting) return; // reste dans la zone de notification
-    if (!config && wizardWindow === null) app.quit();
-    if (config && config.mode !== 'principal') app.quit();
-  });
-
-  app.on('activate', () => {
-    if (config && !wizardWindow) showMainWindow();
-  });
-
-  void app.whenReady().then(async () => {
-    installGlobalGuards();
-    serveWizardFiles(join(DIST, 'assistant'));
-    buildAppMenu();
-    if (SMOKE) {
-      setTimeout(() => fail('délai dépassé'), SMOKE_TIMEOUT_MS).unref();
-      await startMode(smokeConfig(), false);
-      return;
-    }
-    const saved = loadConfig(app.getPath('userData'));
-    if (saved) {
-      await startMode(saved, launchedHidden(process.argv));
-      return;
-    }
-    registerWizardHandlers((chosen) => {
-      saveConfig(app.getPath('userData'), chosen);
-      const win = wizardWindow;
-      wizardWindow = null;
-      void startMode(chosen, false).then(() => win?.destroy());
+  if (!app.requestSingleInstanceLock()) {
+    app.quit();
+  } else {
+    app.on('second-instance', () => {
+      if (wizardWindow) wizardWindow.focus();
+      else showMainWindow();
     });
-    wizardWindow = createWizardWindow(join(DIST, 'preload.cjs'), iconPath());
-    wizardWindow.on('closed', () => {
-      if (wizardWindow) {
-        wizardWindow = null;
-        if (!config) app.quit();
+
+    app.on('before-quit', (event) => {
+      quitting = true;
+      if (server && !serverStopped) {
+        event.preventDefault();
+        void server.stop().finally(() => {
+          serverStopped = true;
+          app.quit();
+        });
       }
     });
-  });
+
+    app.on('window-all-closed', () => {
+      if (config?.mode === 'principal' && !quitting) return; // reste dans la zone de notification
+      if (!config && wizardWindow === null) app.quit();
+      if (config && config.mode !== 'principal') app.quit();
+    });
+
+    app.on('activate', () => {
+      if (config && !wizardWindow) showMainWindow();
+    });
+
+    void app.whenReady().then(async () => {
+      installGlobalGuards();
+      serveWizardFiles(join(DIST, 'assistant'));
+      buildAppMenu();
+      if (__GS_TEST_HOOKS__ && SMOKE) {
+        setTimeout(() => fail('délai dépassé'), SMOKE_TIMEOUT_MS).unref();
+        await startMode(smokeConfig(), false);
+        return;
+      }
+      const saved = loadConfig(app.getPath('userData'));
+      if (saved) {
+        await startMode(saved, launchedHidden(process.argv));
+        return;
+      }
+      registerWizardHandlers((chosen) => {
+        saveConfig(app.getPath('userData'), chosen);
+        const win = wizardWindow;
+        wizardWindow = null;
+        void startMode(chosen, false).then(() => win?.destroy());
+      });
+      wizardWindow = createWizardWindow(join(DIST, 'preload.cjs'), iconPath());
+      wizardWindow.on('closed', () => {
+        if (wizardWindow) {
+          wizardWindow = null;
+          if (!config) app.quit();
+        }
+      });
+    });
+  }
 }

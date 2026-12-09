@@ -182,13 +182,11 @@ input[type='text'] {
   gap: 8px;
 }
 
-.empreinte {
+.code {
   font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
-  font-size: 1.1rem;
-  display: grid;
-  grid-template-columns: repeat(2, max-content);
-  gap: 6px 24px;
-  padding-left: 1.6em;
+  font-size: 1.2rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .occupe {

@@ -45,7 +45,8 @@ jobs:
 
   # Application de bureau (ADR 0080) : démarrage réel d'Electron sous xvfb — poste principal
   # (serveur SEA lancé par l'application), poste secondaire (CA épinglée), contre-épreuve (CA
-  # étrangère refusée), puis application empaquetée (fusibles, ASAR) via electron-builder --dir.
+  # étrangère refusée), régressions red team n° 3, puis application empaquetée (fusibles, ASAR)
+  # via electron-builder --dir : construction de test puis paquet livré.
   desktop:
     name: Application de bureau (Linux, xvfb)
     runs-on: ubuntu-latest
@@ -63,19 +64,31 @@ jobs:
         run: npm run build:sea
       - name: Binaire Electron (téléchargé explicitement, scripts npm désactivés)
         run: npm run electron:install -w desktop
-      - run: npm run build -w desktop
+      - name: Construction de test (crochets GS_DESKTOP_SMOKE*, jamais distribuée)
+        run: npm run build:test -w desktop
       # Ubuntu 24.04 bloque les espaces de noms non privilégiés : nécessaires au bac à sable de Chromium.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Poste principal
+      - name: Poste principal (HTTPS 127.0.0.1, CA locale épinglée)
         run: xvfb-run -a node desktop/scripts/smoke.mjs
       - name: Poste secondaire (CA épinglée)
         run: xvfb-run -a node desktop/scripts/smoke.mjs --secondaire
       - name: Contre-épreuve (CA d'un autre serveur refusée)
         run: xvfb-run -a node desktop/scripts/smoke.mjs --ca-etrangere
-      - name: Application empaquetée (répertoire)
+      - name: RT3-01 — faux serveur sur la boucle locale (IPv4 puis ::1) refusé
+        run: |
+          xvfb-run -a node desktop/scripts/smoke.mjs --imposteur
+          xvfb-run -a node desktop/scripts/smoke.mjs --imposteur --ipv6
+      - name: RT3-07 — exécutable serveur modifié refusé
+        run: xvfb-run -a node desktop/scripts/smoke.mjs --serveur-altere
+      - name: Application empaquetée (répertoire, construction de test)
         run: |
           npm exec -w desktop -- electron-builder --config electron-builder.json --publish never --linux dir --x64
           xvfb-run -a node desktop/scripts/smoke.mjs "$PWD/desktop/release/linux-unpacked/GestionStock"
+      - name: Paquet livré (sans crochets de test, commutateurs dangereux refusés)
+        run: |
+          npm run build -w desktop
+          npm exec -w desktop -- electron-builder --config electron-builder.json --publish never --linux dir --x64
+          node desktop/scripts/smoke.mjs --production "$PWD/desktop/release/linux-unpacked/GestionStock"
 
   audit:
     name: Audit des dépendances

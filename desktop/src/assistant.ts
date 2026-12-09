@@ -2,20 +2,20 @@
  * Assistant de premier lancement : fenêtre locale (`gs-app://assistant`, fichiers de l'ASAR) et
  * gestionnaires IPC. Chaque message vérifie que l'expéditeur est bien la page de l'assistant
  * (checklist Electron n° 17) et revalide ses arguments ; la CA téléchargée reste dans le processus
- * principal : la page ne renvoie que l'empreinte confirmée par l'utilisateur.
+ * principal, qui la compare au code de vérification saisi (RT3-03) avant de l'épingler.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
 import { BrowserWindow, ipcMain, protocol, type IpcMainInvokeEvent } from 'electron';
 import { DEFAULT_HTTP_PORT, DEFAULT_HTTPS_PORT, parseServerAddress } from './address.js';
-import { CHANNELS, type EtatAssistant, type ReponseCa, type ReponseSimple } from './channels.js';
+import { CHANNELS, type EtatAssistant, type ReponseSimple } from './channels.js';
 import type { DesktopConfig } from './config.js';
 import { candidateHosts } from './discovery.js';
 import { detectLegacyService } from './legacy.js';
 import { WIZARD_ORIGIN } from './navigation.js';
-import { checkHttps, discover, fetchCa, localHealthy } from './net-client.js';
-import { groupFingerprint, sameFingerprint } from './pinning.js';
+import { connecterPostePrincipal } from './connexion.js';
+import { discover } from './net-client.js';
 import { allowOrigin } from './security.js';
 
 export const WIZARD_SCHEME = 'gs-app';
@@ -91,14 +91,10 @@ const REFUS: ReponseSimple = { ok: false, erreur: 'Requête refusée.' };
 
 /** Enregistre les gestionnaires ; `onChosen` reçoit la configuration validée. */
 export function registerWizardHandlers(onChosen: (config: DesktopConfig) => void): void {
-  /** CA téléchargées en attente de confirmation, par hôte normalisé. */
-  const pending = new Map<string, { pem: string; fingerprint: string }>();
-
-  ipcMain.handle(CHANNELS.etat, async (event): Promise<EtatAssistant | ReponseSimple> => {
+  ipcMain.handle(CHANNELS.etat, (event): EtatAssistant | ReponseSimple => {
     if (!fromWizard(event)) return REFUS;
     const serviceExistant = detectLegacyService(process.platform, process.env, existsSync);
-    const serviceActif = serviceExistant && (await localHealthy(DEFAULT_HTTP_PORT));
-    return { plateforme: process.platform, serviceExistant, serviceActif };
+    return { plateforme: process.platform, serviceExistant };
   });
 
   ipcMain.handle(CHANNELS.principal, (event, autoStart: unknown): ReponseSimple => {
@@ -113,62 +109,32 @@ export function registerWizardHandlers(onChosen: (config: DesktopConfig) => void
     return { ok: true };
   });
 
-  ipcMain.handle(CHANNELS.serviceLocal, (event): ReponseSimple => {
-    if (!fromWizard(event)) return REFUS;
-    onChosen({ version: 1, mode: 'service-local', httpPort: DEFAULT_HTTP_PORT });
-    return { ok: true };
-  });
-
+  // Résultats NON vérifiés (RT3-03) : de simples adresses qui répondent sur le réseau local.
   ipcMain.handle(CHANNELS.rechercher, async (event): Promise<string[]> => {
     if (!fromWizard(event)) return [];
     return discover(candidateHosts(networkInterfaces()), DEFAULT_HTTP_PORT);
   });
 
-  ipcMain.handle(CHANNELS.ca, async (event, adresse: unknown): Promise<ReponseCa> => {
-    if (!fromWizard(event) || typeof adresse !== 'string')
-      return { ok: false, erreur: 'Requête refusée.' };
-    const parsed = parseServerAddress(adresse);
-    if (!parsed.ok) return { ok: false, erreur: parsed.error };
-    const ca = await fetchCa(parsed.address);
-    if (!ca.ok) return { ok: false, erreur: ca.error };
-    pending.set(parsed.address.host, { pem: ca.pem, fingerprint: ca.fingerprint });
-    return {
-      ok: true,
-      hote: parsed.address.host,
-      empreinte: ca.fingerprint,
-      groupes: groupFingerprint(ca.fingerprint),
-    };
-  });
-
+  /** Poste secondaire (ou service 0.1.x de ce PC, `127.0.0.1`) : adresse + code saisi. */
+  let enCours = false;
   ipcMain.handle(
-    CHANNELS.confirmer,
-    async (event, adresse: unknown, empreinte: unknown): Promise<ReponseSimple> => {
-      if (!fromWizard(event) || typeof adresse !== 'string' || typeof empreinte !== 'string') {
+    CHANNELS.connecter,
+    async (event, adresse: unknown, code: unknown): Promise<ReponseSimple> => {
+      if (!fromWizard(event) || typeof adresse !== 'string' || typeof code !== 'string') {
         return REFUS;
       }
+      if (enCours || code.length > 64) return REFUS;
       const parsed = parseServerAddress(adresse);
       if (!parsed.ok) return { ok: false, erreur: parsed.error };
-      const ca = pending.get(parsed.address.host);
-      if (!ca || !sameFingerprint(ca.fingerprint, empreinte)) {
-        return { ok: false, erreur: 'Empreinte inattendue : recommencez la connexion.' };
+      enCours = true;
+      try {
+        const resultat = await connecterPostePrincipal(parsed.address, code);
+        if (!resultat.ok) return resultat;
+        onChosen(resultat.config);
+        return { ok: true };
+      } finally {
+        enCours = false;
       }
-      if (!(await checkHttps(parsed.address, ca.pem))) {
-        return {
-          ok: false,
-          erreur:
-            'Connexion sécurisée impossible avec ce certificat. Utilisez le nom du poste affiché dans l’écran Système du poste principal.',
-        };
-      }
-      pending.clear();
-      onChosen({
-        version: 1,
-        mode: 'secondaire',
-        host: parsed.address.host,
-        httpsPort: parsed.address.httpsPort,
-        caPem: ca.pem,
-        caFingerprint: ca.fingerprint,
-      });
-      return { ok: true };
     },
   );
 }

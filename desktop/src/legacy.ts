@@ -1,9 +1,11 @@
 /**
  * Migration depuis la version 0.1.x (logique pure, testée) : le serveur y est installé comme
  * service système (WinSW, LaunchDaemon, systemd) avec ses données dans le dossier système.
- * L'application ne lance pas un second serveur sur ce PC : elle propose de s'y connecter
- * (mode `service-local`, `http://localhost:8080`). Les marqueurs sont les fichiers posés par les
- * installateurs 0.1.x ; le dossier de données lui-même est souvent illisible (droits 0700 / ACL).
+ * L'application ne lance pas un second serveur sur ce PC : elle propose de s'y connecter comme
+ * un poste secondaire d'adresse `127.0.0.1`, avec la MÊME vérification (code saisi, CA épinglée,
+ * RT3-02). Le marqueur n'est qu'une suggestion d'affichage, jamais une preuve : seuls des fichiers
+ * réservés aux administrateurs sont retenus (pas `C:\ProgramData\GestionStock`, créable par tout
+ * utilisateur Windows).
  */
 import { join } from 'node:path';
 
@@ -14,7 +16,6 @@ export function legacyServiceMarkers(
   if (platform === 'win32') {
     return [
       join(env.ProgramFiles ?? 'C:\\Program Files', 'GestionStock', 'GestionStockService.exe'),
-      join(env.ProgramData ?? 'C:\\ProgramData', 'GestionStock'),
     ];
   }
   if (platform === 'darwin') {

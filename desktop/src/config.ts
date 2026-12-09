@@ -1,10 +1,13 @@
 /**
  * Configuration de l'application de bureau (fichier JSON dans le dossier utilisateur de l'OS),
- * relue et revalidée à chaque démarrage (logique pure, testée). Trois modes :
- *  - `principal` : l'application démarre le serveur (données dans le dossier utilisateur) ;
- *  - `secondaire` : elle affiche le poste principal en HTTPS, CA du cabinet épinglée ;
- *  - `service-local` : migration 0.1.x, elle affiche le service système déjà installé sur ce PC
- *    (`http://localhost`, boucle locale : pas de TLS à épingler).
+ * relue et revalidée à chaque démarrage (logique pure, testée). Deux modes :
+ *  - `principal` : l'application démarre le serveur (données dans le dossier utilisateur) et
+ *    l'affiche en HTTPS sur `127.0.0.1`, CA locale lue dans son propre dossier de données et
+ *    épinglée (RT3-01) ;
+ *  - `secondaire` : elle affiche le poste principal en HTTPS, CA du cabinet épinglée après saisie
+ *    du code de vérification (RT3-03). Le service 0.1.x déjà installé sur ce PC est un poste
+ *    secondaire d'adresse `127.0.0.1` (RT3-02 : l'ancien mode `service-local`, sans
+ *    authentification, est supprimé ; une configuration qui l'utilise rouvre l'assistant).
  */
 import {
   DEFAULT_HTTP_PORT,
@@ -34,13 +37,10 @@ export interface SecondaireConfig {
   caFingerprint: string;
 }
 
-export interface ServiceLocalConfig {
-  version: 1;
-  mode: 'service-local';
-  httpPort: number;
-}
+export type DesktopConfig = PrincipalConfig | SecondaireConfig;
 
-export type DesktopConfig = PrincipalConfig | SecondaireConfig | ServiceLocalConfig;
+/** Adresse de boucle locale du poste principal : littérale (jamais `localhost` → `::1`). */
+export const LOCAL_HOST = '127.0.0.1';
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -85,24 +85,19 @@ export function parseDesktopConfig(raw: unknown, now: Date = new Date()): Deskto
         caFingerprint: ca.fingerprint,
       };
     }
-    case 'service-local': {
-      const httpPort = port(raw.httpPort, DEFAULT_HTTP_PORT);
-      return httpPort === null ? null : { version: 1, mode: 'service-local', httpPort };
-    }
     default:
       return null;
   }
 }
 
-/** Adresse chargée dans la fenêtre. Sur ce PC : HTTP `localhost` (contexte sécurisé, §5.9). */
+/**
+ * Adresse chargée dans la fenêtre : toujours HTTPS avec CA épinglée. Sur ce PC : `127.0.0.1`
+ * littéral, CA lue dans le dossier de données de l'application (RT3-01).
+ */
 export function appUrl(config: DesktopConfig): string {
-  switch (config.mode) {
-    case 'principal':
-    case 'service-local':
-      return `http://localhost:${config.httpPort}/`;
-    case 'secondaire':
-      return `${httpsOrigin(config)}/`;
-  }
+  return config.mode === 'principal'
+    ? `https://${LOCAL_HOST}:${config.httpsPort}/`
+    : `${httpsOrigin(config)}/`;
 }
 
 export function appOrigin(config: DesktopConfig): string {

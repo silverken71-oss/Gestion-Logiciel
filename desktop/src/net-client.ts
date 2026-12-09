@@ -1,13 +1,16 @@
 /**
  * Requêtes réseau du processus principal (node:http/https, sans dépendance) : récupération de la
- * CA du poste principal, contrôle HTTPS avec la CA épinglée, attente du serveur local, recherche
- * sur le réseau. Réponses bornées en taille et en durée.
+ * CA du poste principal, contrôle HTTPS avec la CA épinglée (y compris pour le serveur local),
+ * recherche sur le réseau. Réponses bornées en taille et en durée. Une réponse HTTP en clair
+ * n'est jamais une preuve d'identité (RT3-01, RT3-03).
  */
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import { X509Certificate } from 'node:crypto';
 import { isIP } from 'node:net';
+import type { TLSSocket } from 'node:tls';
 import type { ServerAddress } from './address.js';
-import { MAX_CA_PEM_BYTES, parseCaPem, type CaResult } from './pinning.js';
+import { MAX_CA_PEM_BYTES, parseCaPem, verifyServerCertificate, type CaResult } from './pinning.js';
 
 interface Reply {
   status: number;
@@ -46,17 +49,32 @@ function get(options: GetOptions): Promise<Reply> {
       );
       res.on('error', reject);
     };
-    const req = options.tls
+    const tls = options.tls;
+    // TLS : la vérification de BoringSSL (Electron) refuse les contraintes de noms de la CA
+    // locale (« unsupported name constraint type ») ; le certificat présenté est donc vérifié ici
+    // avec la même règle que la fenêtre (`verifyServerCertificate` : émis et signé par la CA
+    // épinglée, valide, au nom de l'hôte), AVANT l'envoi de la requête.
+    const req = tls
       ? httpsRequest(
           {
             ...common,
-            ca: options.tls.ca,
-            rejectUnauthorized: true,
+            rejectUnauthorized: false,
             ...(isIP(options.host) ? {} : { servername: options.host }),
           },
           onResponse,
         )
       : httpRequest(common, onResponse);
+    if (tls) {
+      req.once('socket', (socket) => {
+        socket.once('secureConnect', () => {
+          const raw = (socket as TLSSocket).getPeerCertificate().raw;
+          const leaf = raw ? new X509Certificate(raw).toString() : '';
+          if (!leaf || !verifyServerCertificate(leaf, tls.ca, options.host)) {
+            req.destroy(new Error('certificat non émis par la CA épinglée'));
+          }
+        });
+      });
+    }
     req.setTimeout(options.timeoutMs, () => req.destroy(new Error('délai dépassé')));
     req.on('error', reject);
     req.end();
@@ -99,22 +117,6 @@ export async function checkHttps(address: ServerAddress, caPem: string): Promise
       timeoutMs: 5000,
       maxBytes: 64 * 1024,
       tls: { ca: caPem },
-    });
-    return reply.status === 200;
-  } catch {
-    return false;
-  }
-}
-
-/** Le serveur local (boucle locale) répond-il ? */
-export async function localHealthy(port: number, timeoutMs = 1500): Promise<boolean> {
-  try {
-    const reply = await get({
-      host: '127.0.0.1',
-      port,
-      path: '/api/v1/health',
-      timeoutMs,
-      maxBytes: 64 * 1024,
     });
     return reply.status === 200;
   } catch {

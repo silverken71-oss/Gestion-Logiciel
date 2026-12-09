@@ -70,7 +70,7 @@ describe('navigation et permissions de la fenêtre', () => {
     expect(isAllowedNavigation('gs-app://autre/index.html', WIZARD_ORIGIN)).toBe(false);
   });
 
-  it('ouvre dans le navigateur du système les seuls liens http(s) externes', () => {
+  it('propose au navigateur du système les seuls liens HTTPS externes', () => {
     expect(externalLinkToOpen('https://ansm.sante.fr/doc', origin)).toBe(
       'https://ansm.sante.fr/doc',
     );
@@ -80,6 +80,7 @@ describe('navigation et permissions de la fenêtre', () => {
     expect(externalLinkToOpen(SCRIPT_URL, origin)).toBeNull();
     expect(externalLinkToOpen('https://user:mdp@exemple.fr/', origin)).toBeNull();
     expect(externalLinkToOpen('ms-msdt:/id', origin)).toBeNull();
+    expect(externalLinkToOpen('http://exemple.fr/', origin)).toBeNull();
   });
 
   it('refuse toute permission sauf caméra et presse-papiers pour l’application', () => {
@@ -111,14 +112,15 @@ describe('configuration enregistrée', () => {
       httpPort: 8080,
       httpsPort: 8443,
     });
-    expect(appUrl(c!)).toBe('http://localhost:8080/');
+    expect(appUrl(c!)).toBe('https://127.0.0.1:8443/');
     expect(parseDesktopConfig({ version: 1, mode: 'principal', httpPort: 8443 })).toBeNull();
     expect(parseDesktopConfig({ version: 1, mode: 'principal', httpPort: 'x' })).toBeNull();
   });
 
-  it('service 0.1.x : localhost', () => {
-    const c = parseDesktopConfig({ version: 1, mode: 'service-local' });
-    expect(c && appOrigin(c)).toBe('http://localhost:8080');
+  it('service 0.1.x : poste secondaire 127.0.0.1 (l’ancien mode non authentifié est refusé)', () => {
+    expect(parseDesktopConfig({ version: 1, mode: 'service-local' })).toBeNull();
+    const c = parseDesktopConfig({ version: 1, mode: 'principal', httpsPort: 9443 });
+    expect(c && appOrigin(c)).toBe('https://127.0.0.1:9443');
   });
 
   it('refuse une configuration inconnue, d’une autre version ou un poste secondaire altéré', () => {
@@ -201,7 +203,7 @@ describe('serveur du poste principal', () => {
 });
 
 describe('migration 0.1.x et recherche sur le réseau', () => {
-  it('détecte le service installé par les installateurs 0.1.x', () => {
+  it('détecte le service installé par les installateurs 0.1.x (fichiers réservés aux administrateurs)', () => {
     const env = { ProgramData: 'C:\\ProgramData', ProgramFiles: 'C:\\Program Files' };
     const seen: string[] = [];
     expect(detectLegacyService('win32', env, (p) => (seen.push(p), false))).toBe(false);
@@ -221,7 +223,9 @@ describe('migration 0.1.x et recherche sur le réseau', () => {
   it('candidats : /24 des interfaces privées, sans soi-même ni boucle locale', () => {
     const hosts = candidateHosts({
       lo: [{ address: '127.0.0.1', family: 'IPv4', internal: true }] as never[],
-      eth0: [{ address: '192.168.1.20', family: 'IPv4', internal: false }] as never[],
+      eth0: [
+        { address: '192.168.1.20', family: 'IPv4', internal: false, mac: '3c:52:82:01:02:03' },
+      ] as never[],
       wan: [{ address: '82.64.1.2', family: 'IPv4', internal: false }] as never[],
       v6: [{ address: 'fe80::1', family: 'IPv6', internal: false }] as never[],
     });
