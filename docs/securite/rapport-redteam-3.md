@@ -272,11 +272,11 @@ macOS arm64/x64 et Linux). Chaque test échoue sur le commit audité `cb21c648fd
 | RT3-03 | Code de vérification (16 caractères, 80 bits, dérivé de l'empreinte SHA-256 complète) affiché sur le principal (Système, icône, journal) et **saisi** sur le secondaire ; CA refusée avant épinglage si le code diffère ; recherche marquée « non vérifié » | `622e565`, `50491e4` | `redteam3.test.ts` « RT3-03 » (rejoue `tofu.mts` + `faux-principal.mjs` : la CA de l'attaquant est refusée avec le vrai code) ; `server/test/tls/verification-code.test.ts` ; `server/test/system/system.test.ts` |
 | RT3-04 | Crochets `GS_DESKTOP_SMOKE*` compilés seulement avec `--test-hooks` (`build:test`, `dist:test`), éliminés des paquets livrés | `50491e4` | `redteam3.test.ts` « RT3-04 » (bundle livré sans crochets) ; `smoke.mjs --production` (ASAR livré) |
 | RT3-05 | Arguments en liste blanche, commutateurs dangereux refusés avant `ready` (code 3, message) | `59a0811`, `50491e4` | `smoke.mjs --production` (`--remote-debugging-port` : refus, port jamais ouvert ; `--js-flags`, `--proxy-server`, argument inconnu) ; `redteam3.test.ts` « RT3-05 » |
-| RT3-06 | macOS : runtime renforcé, signature ad hoc, droits minimaux (JIT, caméra), sans `disable-library-validation` | `59a0811` | `packaging.test.ts` ; Release : le paquet livré démarre sur macOS arm64 et x64 (`smoke.mjs`, `--production`) |
-| RT3-07 | SHA-256 de l'exécutable serveur embarqué dans `main.cjs`, vérifié avant chaque lancement ; limite Linux (pas d'intégrité ASAR) documentée | `50491e4` | `smoke.mjs --serveur-altere` ; `redteam3.test.ts` « RT3-07 » |
+| RT3-06 | macOS : runtime renforcé, signature ad hoc, droits minimaux (JIT, caméra), sans `disable-library-validation` | `59a0811`, `4a5502a` | `packaging.test.ts` ; Release : le paquet livré démarre sur macOS arm64 et x64 (`smoke.mjs`, `--production`) |
+| RT3-07 | SHA-256 de l'exécutable serveur embarqué dans `main.cjs`, vérifié avant chaque lancement ; limite Linux (pas d'intégrité ASAR) documentée | `50491e4`, `4a5502a` | `smoke.mjs --serveur-altere` ; `redteam3.test.ts` « RT3-07 » |
 | RT3-08 | `npm audit fix`, `overrides.tar` 8.1.6 ; `npm audit --audit-level=high` bloquant en CI (0 critique, 0 haute) | `4f7cf4d` | job CI « Audit des dépendances » ; `packaging.test.ts` |
 | RT3-09 | Liens externes : HTTPS seulement, depuis `window.open`/`target=_blank` uniquement, confirmation affichant l'hôte, une à la fois ; navigations hors origine seulement bloquées | `ed853f0` | `redteam3.test.ts` « RT3-09 » ; `logic.test.ts` |
-| RT3-10 | Arrêt propre par l'entrée standard (`--stdin-control`, jeton par lancement dans l'environnement ; fermeture du tube = arrêt) puis arrêt forcé | `8d21fc9`, `50491e4` | `server/test/control-channel.test.ts` (serveur réel : arrêt propre, code 0) |
+| RT3-10 | Arrêt propre par l'entrée standard (`--stdin-control`, jeton par lancement dans l'environnement ; fermeture du tube = arrêt) puis arrêt forcé | `8d21fc9`, `50491e4`, `4a5502a` | `server/test/control-channel.test.ts` (serveur réel : arrêt propre, code 0) |
 | RT3-11 | Documenté : aucune requête sortante, avis de nouvelle version non activé faute de serveur de publication ; version dans Administration › Système ; guide « installer chaque nouvelle version » | ce commit | — |
 | RT3-12 | Désinstalleur NSIS : valeur `Run` à nom fixe retirée (hors mise à jour) ; AppImage documentée ; recherche sans interfaces virtuelles (noms, préfixes MAC, interfaces sans adresse matérielle) | `59a0811`, `50491e4` | `packaging.test.ts` ; `redteam3.test.ts` « RT3-12 » |
 
@@ -284,3 +284,9 @@ Limites restantes : l'installation par utilisateur reste inscriptible par l'util
 attaquant ayant ses droits peut remplacer l'application entière) ; pas d'identité Developer ID ni
 de signature Authenticode (décision du client) ; pas de mise à jour automatique ; un service 0.1.x
 antérieur à cette version n'affiche pas de code et doit être mis à jour avant la connexion.
+
+Vérification : CI verte sur `4a5502a` (lint, types, tests sous Linux, Windows et macOS, audit,
+application de bureau sous xvfb) ; workflow Release d'essai `48415378012` vert sur les quatre
+plateformes (Windows x64, macOS arm64 et x64 avec runtime renforcé, Linux x64) : construction de
+test (fenêtre HTTPS épinglée, faux serveur IPv4 et `::1` refusé) puis paquet livré (aucun crochet
+dans l'ASAR, commutateurs dangereux refusés sans ouverture du port de débogage).
