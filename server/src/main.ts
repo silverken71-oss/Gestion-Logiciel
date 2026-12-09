@@ -49,6 +49,7 @@ import {
 } from './tls/lan-addresses.js';
 import { createPlainHttpHandler } from './tls/plain-http.js';
 import { createTlsRuntime, type TlsRuntime } from './tls/runtime.js';
+import { verificationCode } from './tls/verification-code.js';
 import { systemClock, type Clock } from './types.js';
 
 const HOUSEKEEPING_JOB = 'housekeeping' as const;
@@ -328,6 +329,7 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
     if (caFingerprint) {
       if (tls.caCreated()) log('Autorité de certification locale créée (première utilisation).');
       log(`Empreinte du certificat de la CA (SHA-256) : ${caFingerprint}`);
+      log(`Code de vérification des postes : ${verificationCode(caFingerprint) ?? '—'}`);
       if (config.lan) {
         log(
           `Installer le certificat sur chaque poste : http://<adresse-du-PC>:${port}/certificat.html`,

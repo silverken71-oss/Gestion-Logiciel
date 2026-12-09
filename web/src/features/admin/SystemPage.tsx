@@ -64,6 +64,8 @@ export function SystemPage(): ReactElement {
                 <dd>{s.lastEmailSentAt ? formatDateTime(s.lastEmailSentAt) : 'Aucun'}</dd>
                 <dt>Empreinte du certificat</dt>
                 <dd className="mono">{s.caFingerprintSha256 ?? '—'}</dd>
+                <dt>Code de vérification des postes</dt>
+                <dd className="mono">{s.caVerificationCode ?? '—'}</dd>
               </dl>
             </Card>
           </>
