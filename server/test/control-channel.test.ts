@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from '../src/config.js';
 import { watchControlChannel, type ControlEvent } from '../src/control-channel.js';
@@ -60,7 +60,7 @@ describe('canal d’arrêt sur l’entrée standard (RT3-10)', () => {
         '--experimental-transform-types',
         '--disable-warning=ExperimentalWarning',
         '--import',
-        join(root, 'server', 'scripts', 'register-ts.js'),
+        pathToFileURL(join(root, 'server', 'scripts', 'register-ts.js')).href,
         join(root, 'server', 'src', 'main.ts'),
         'start',
         '--data-dir',
@@ -75,7 +75,7 @@ describe('canal d’arrêt sur l’entrée standard (RT3-10)', () => {
     child.stdout.on('data', (c: Buffer) => (out += c.toString()));
     child.stderr.on('data', (c: Buffer) => (out += c.toString()));
     try {
-      for (let i = 0; i < 300 && !out.includes('Sur ce PC'); i++) await tick();
+      for (let i = 0; i < 1500 && !out.includes('Jeton d’installation'); i++) await tick();
       expect(out).toContain('Sur ce PC');
       expect(out).toMatch(/Code de vérification des postes : [0-9A-Z]{4}(-[0-9A-Z]{4}){3}/);
       child.stdin.write(`arret ${token}\n`);

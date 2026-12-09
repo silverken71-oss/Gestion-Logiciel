@@ -8,10 +8,13 @@
  * Constantes de construction (RT3-04, RT3-07) :
  *   - `--test-hooks` : crochets du test de démarrage (`GS_DESKTOP_SMOKE*`) compilés. Sans cette
  *     option (paquets livrés), ils sont ÉLIMINÉS du bundle ;
- *   - SHA-256 de l'exécutable serveur `packaging/sea/dist/gestion-stock(.exe)` embarqué dans
- *     `main.cjs` (vérifié avant chaque lancement). `--require-server` (`npm run dist`) : échec
- *     s'il n'a pas été construit.
+ *   - exécutable serveur `packaging/sea/dist/gestion-stock(.exe)` copié dans
+ *     `build/server/` (source des `extraResources`) et, sous macOS, signé ICI (ad hoc, runtime
+ *     renforcé, droits « hérités ») : electron-builder ne le re-signe pas (`signIgnore`), son
+ *     contenu final est donc connu. Son SHA-256 est embarqué dans `main.cjs` et vérifié avant
+ *     chaque lancement. `--require-server` (`npm run dist`) : échec s'il n'a pas été construit.
  */
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -25,21 +28,32 @@ const SRC = join(ROOT, 'src');
 const DIST = join(ROOT, 'dist');
 const version = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const testHooks = process.argv.includes('--test-hooks');
-const serverExe = join(
-  ROOT,
-  '..',
-  'packaging',
-  'sea',
-  'dist',
-  process.platform === 'win32' ? 'gestion-stock.exe' : 'gestion-stock',
-);
-if (process.argv.includes('--require-server') && !existsSync(serverExe)) {
-  console.error(`Exécutable serveur absent : ${serverExe} (npm run build:sea)`);
+const exeName = process.platform === 'win32' ? 'gestion-stock.exe' : 'gestion-stock';
+const seaExe = join(ROOT, '..', 'packaging', 'sea', 'dist', exeName);
+const serverExe = join(ROOT, 'build', 'server', exeName);
+if (process.argv.includes('--require-server') && !existsSync(seaExe)) {
+  console.error(`Exécutable serveur absent : ${seaExe} (npm run build:sea)`);
   process.exit(1);
 }
-const serverSha256 = existsSync(serverExe)
-  ? createHash('sha256').update(readFileSync(serverExe)).digest('hex')
-  : '';
+rmSync(join(ROOT, 'build', 'server'), { recursive: true, force: true });
+let serverSha256 = '';
+if (existsSync(seaExe)) {
+  mkdirSync(join(ROOT, 'build', 'server'), { recursive: true });
+  copyFileSync(seaExe, serverExe);
+  if (process.platform === 'darwin') {
+    execFileSync('codesign', [
+      '--force',
+      '--sign',
+      '-',
+      '--options',
+      'runtime',
+      '--entitlements',
+      join(ROOT, 'packaging', 'entitlements.inherit.mac.plist'),
+      serverExe,
+    ]);
+  }
+  serverSha256 = createHash('sha256').update(readFileSync(serverExe)).digest('hex');
+}
 
 rmSync(DIST, { recursive: true, force: true });
 mkdirSync(join(DIST, 'assistant'), { recursive: true });

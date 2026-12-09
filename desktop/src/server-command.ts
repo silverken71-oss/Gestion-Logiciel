@@ -28,6 +28,9 @@ export function executableName(platform: NodeJS.Platform): string {
 export function resolveServerCommand(options: ResolveOptions): ServerCommand {
   const exe = executableName(options.platform);
   if (options.packaged) return { command: join(options.resourcesPath, 'server', exe), args: [] };
+  // Copie préparée par `scripts/build.mjs` (signée sous macOS, empreinte embarquée), sinon le SEA.
+  const prepared = join(options.repoRoot, 'desktop', 'build', 'server', exe);
+  if (options.exists(prepared)) return { command: prepared, args: [] };
   const built = join(options.repoRoot, 'packaging', 'sea', 'dist', exe);
   if (options.exists(built)) return { command: built, args: [] };
   return {

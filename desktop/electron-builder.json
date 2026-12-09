@@ -36,7 +36,7 @@
     "icon": "build/icon.png",
     "extraResources": [
       {
-        "from": "../packaging/sea/dist/gestion-stock.exe",
+        "from": "build/server/gestion-stock.exe",
         "to": "server/gestion-stock.exe"
       }
     ]
@@ -71,10 +71,11 @@
     },
     "extraResources": [
       {
-        "from": "../packaging/sea/dist/gestion-stock",
+        "from": "build/server/gestion-stock",
         "to": "server/gestion-stock"
       }
-    ]
+    ],
+    "signIgnore": ["Contents/Resources/server/gestion-stock$"]
   },
   "dmg": {
     "title": "Gestion du stock ${version}"
@@ -86,7 +87,7 @@
     "synopsis": "Gestion des stocks du cabinet médical",
     "extraResources": [
       {
-        "from": "../packaging/sea/dist/gestion-stock",
+        "from": "build/server/gestion-stock",
         "to": "server/gestion-stock"
       }
     ]

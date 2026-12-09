@@ -163,7 +163,14 @@ describe('serveur du poste principal', () => {
       platform: 'linux',
       exists: () => true,
     });
-    expect(built.command).toBe(join('/depot', 'packaging', 'sea', 'dist', 'gestion-stock'));
+    expect(built.command).toBe(join('/depot', 'desktop', 'build', 'server', 'gestion-stock'));
+    const sea = resolveServerCommand({
+      ...base,
+      packaged: false,
+      platform: 'linux',
+      exists: (p) => p.includes('packaging'),
+    });
+    expect(sea.command).toBe(join('/depot', 'packaging', 'sea', 'dist', 'gestion-stock'));
     const ts = resolveServerCommand({ ...base, packaged: false, platform: 'linux' });
     expect(ts.command).toBe('node');
     expect(ts.args.at(-1)).toBe(join('/depot', 'server', 'src', 'main.ts'));
