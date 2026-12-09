@@ -46,6 +46,8 @@ Le logiciel démarre tout seul à chaque allumage de l'ordinateur. Vous n'avez r
 4. À la fin, une fenêtre affiche votre **code d'installation**. **Notez-le sur papier.**
 5. Un raccourci **« Ouvrir le stock »** se trouve dans le dossier **Applications**. Vous pouvez le glisser dans le Dock.
 
+> **Bon à savoir** : le logiciel n'apparaît pas comme une application avec une icône « GestionStock ». Il fonctionne en arrière-plan et s'utilise **dans le navigateur** : ouvrez « Ouvrir le stock », ou tapez directement `http://localhost:8080` dans Safari ou Chrome (pensez à l'ajouter aux favoris).
+
 Le logiciel démarre tout seul à chaque allumage du Mac.
 
 ## 3. Premier démarrage : créer le compte principal

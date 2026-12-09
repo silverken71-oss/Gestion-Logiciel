@@ -4,6 +4,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions : [
 
 ## [0.1.2] — 2026-12-09
 
+- Correctif macOS : le service ne démarrait pas (compte de service créé avec le groupe d'un autre compte, dossier de données resté à root ; double exécution de l'exécutable). L'installateur répare une installation 0.1.1.
 - Correctif : l'écran « Paramètres » (administration) affichait « Élément introuvable ».
 - Le serveur refuse de démarrer si une fonction de l'interface n'a pas son équivalent côté serveur.
 - Guide utilisateur imprimable (`docs/guide/guide-utilisateur.pdf`).
