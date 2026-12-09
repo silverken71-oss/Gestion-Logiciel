@@ -12,3 +12,4 @@ Toute dérogation à `docs/02-architecture.md` est consignée ici (`NNNN-titre.m
 | [0070](0070-sauvegarde-audit-wp7.md) | Sauvegarde chiffrée, restauration et audit admin (WP7) | acceptée |
 | [0071](0071-restauration-schema-cle-maitresse.md) | Restauration : schéma canonique et clé maîtresse transportée (RT-01) | acceptée |
 | [0010](0010-precisions-wp1.md) | Précisions apportées par le lot Auth & HTTP (WP1) | acceptée |
+| [0080](0080-application-electron.md) | Application de bureau Electron (poste principal / secondaire, CA épinglée) | acceptée |
