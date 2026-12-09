@@ -13,7 +13,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isDirectRun } from './direct-run.js';
 import { openDatabase, type DbConnection } from './db/connection.js';
 import { createReader, createWithTx } from './db/tx.js';
 import { loadOrCreateKeystore } from './crypto/keystore.js';
@@ -166,7 +166,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
 }
 
 /* c8 ignore next 4 */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectRun(import.meta.url)) {
   void runCli(process.argv.slice(2), process).then((code) => {
     process.exitCode = code;
   });

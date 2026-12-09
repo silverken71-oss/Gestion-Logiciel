@@ -116,6 +116,11 @@ export async function verifyExecutable(exe) {
       'HSTS sur HTTPS',
     );
     expect(/migrations|1/.test(output.join('')), 'migrations embarquées appliquées');
+    const all = output.join('');
+    expect(
+      (all.match(/^Gestion des stocks /gm) ?? []).length === 1 && !all.includes('Usage :'),
+      'un seul démarrage du serveur dans le processus (ni CLI ni main en double)',
+    );
   } finally {
     child.kill();
     await new Promise((r) => setTimeout(r, 300));
