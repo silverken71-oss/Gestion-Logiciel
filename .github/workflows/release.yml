@@ -16,6 +16,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Étiquette d'une version déjà publiée à compléter (ex. v0.2.0) ; vide = essai sans publication"
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -40,6 +45,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.version || github.ref }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24.x'
@@ -189,7 +195,7 @@ jobs:
 
   release:
     name: Publication
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'release' || inputs.version != ''
     needs: [build, docker]
     runs-on: ubuntu-latest
     permissions:
@@ -202,6 +208,13 @@ jobs:
       - name: Joindre les installateurs à la version publiée
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version || github.ref_name }}
         run: |
-          gh release upload "${GITHUB_REF_NAME}" artifacts/* \
-            --repo "${GITHUB_REPOSITORY}" --clobber
+          # L'étiquette vient d'une saisie manuelle possible : format strict avant usage.
+          [[ "${VERSION}" =~ ^[vV][0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || {
+            echo "Étiquette invalide : ${VERSION}"; exit 1; }
+          # Les artefacts gardent leur arborescence (desktop/release, packaging/sea/dist) :
+          # on joint chaque fichier, quel que soit son dossier.
+          find artifacts -type f -print0 | sort -z | xargs -0 ls -l
+          find artifacts -type f -print0 | xargs -0 \
+            gh release upload "${VERSION}" --repo "${GITHUB_REPOSITORY}" --clobber
