@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Application principale (runtime renforcé, RT3-06) : droits minimaux.
+  - allow-jit, allow-unsigned-executable-memory : moteur JavaScript V8 (Electron).
+  - device.camera : scan des codes-barres (invite TCC à la première utilisation).
+  Volontairement ABSENTS : disable-library-validation, allow-dyld-environment-variables
+  (injection DYLD_INSERT_LIBRARIES), device.audio-input, get-task-allow.
+-->
+<plist version="1.0">
+  <dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <key>com.apple.security.device.camera</key>
+    <true/>
+  </dict>
+</plist>

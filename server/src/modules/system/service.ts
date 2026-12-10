@@ -9,6 +9,7 @@ import type { AppDeps } from '../../app.js';
 import { checkIntegrity } from '../../db/integrity.js';
 import type { Actor } from '../../types.js';
 import { backupServiceFor } from '../backup/service.js';
+import { verificationCode } from '../../tls/verification-code.js';
 import { appVersion } from './version.js';
 
 export interface SystemInfoProvider {
@@ -53,10 +54,12 @@ export function systemInfo(deps: AppDeps) {
   const lastEmail = deps.read.get<{ t: string | null }>(
     "SELECT MAX(sent_at) AS t FROM email_outbox WHERE status = 'ENVOYE'",
   )?.t;
+  const caFingerprint = p.caFingerprintSha256 ? p.caFingerprintSha256() : null;
   return {
     version: appVersion(),
     lanUrls: p.lanUrls ? p.lanUrls() : defaultLanUrls(),
-    caFingerprintSha256: p.caFingerprintSha256 ? p.caFingerprintSha256() : null,
+    caFingerprintSha256: caFingerprint,
+    caVerificationCode: caFingerprint ? verificationCode(caFingerprint) : null,
     databaseSizeBytes: dbPath === ':memory:' ? 0 : fileSize(dbPath) + fileSize(`${dbPath}-wal`),
     lastBackupAt: backupServiceFor(deps).lastBackupAt(),
     lastEmailSentAt: lastEmail ?? null,

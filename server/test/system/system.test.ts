@@ -9,6 +9,7 @@ import {
   insertUser,
 } from '../helpers/fixtures.js';
 import { appVersion } from '../../src/modules/system/version.js';
+import { verificationCode } from '../../src/tls/verification-code.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 
 const API = '/api/v1';
@@ -56,6 +57,16 @@ describe('GET /system/info', () => {
       expect(url).toMatch(/^https:\/\/(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./);
     }
     expect(body.caFingerprintSha256).toBeNull();
+    expect(body.caVerificationCode).toBeNull();
+  });
+
+  it('code de vérification des postes dérivé de l’empreinte (RT3-03)', async () => {
+    const { t } = await setup();
+    const fp = Array.from({ length: 32 }, (_, i) => i.toString(16).padStart(2, '0').toUpperCase());
+    setSystemInfoProvider(t.deps, { caFingerprintSha256: () => fp.join(':') });
+    const body = (await t.app.inject({ method: 'GET', url: `${API}/system/info` })).json();
+    expect(body.caVerificationCode).toBe(verificationCode(fp.join(':')));
+    expect(body.caVerificationCode).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/);
   });
 });
 

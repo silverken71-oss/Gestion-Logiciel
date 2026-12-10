@@ -1,0 +1,95 @@
+{
+  "$schema": "../node_modules/app-builder-lib/scheme.json",
+  "appId": "fr.gestion-stock.bureau",
+  "productName": "Gestion du stock",
+  "executableName": "GestionStock",
+  "copyright": "Logiciel libre sous licence AGPL-3.0-or-later",
+  "artifactName": "GestionStock-Application-${version}-${os}-${arch}.${ext}",
+  "directories": {
+    "output": "release",
+    "buildResources": "build"
+  },
+  "files": ["dist/**/*", "package.json"],
+  "asar": true,
+  "npmRebuild": false,
+  "nodeGypRebuild": false,
+  "includePdb": false,
+  "electronLanguages": ["fr", "en-US"],
+  "electronFuses": {
+    "runAsNode": false,
+    "enableCookieEncryption": true,
+    "enableNodeOptionsEnvironmentVariable": false,
+    "enableNodeCliInspectArguments": false,
+    "enableEmbeddedAsarIntegrityValidation": true,
+    "onlyLoadAppFromAsar": true,
+    "loadBrowserProcessSpecificV8Snapshot": false,
+    "grantFileProtocolExtraPrivileges": false
+  },
+  "publish": null,
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "build/icon.png",
+    "extraResources": [
+      {
+        "from": "build/server/gestion-stock.exe",
+        "to": "server/gestion-stock.exe"
+      }
+    ]
+  },
+  "nsis": {
+    "oneClick": true,
+    "perMachine": false,
+    "runAfterFinish": true,
+    "createDesktopShortcut": "always",
+    "createStartMenuShortcut": true,
+    "shortcutName": "Gestion du stock",
+    "uninstallDisplayName": "Gestion du stock",
+    "deleteAppDataOnUninstall": false,
+    "installerLanguages": ["fr_FR"],
+    "language": "1036",
+    "include": "packaging/installer.nsh"
+  },
+  "mac": {
+    "target": ["dmg", "zip"],
+    "category": "public.app-category.business",
+    "icon": "build/icon.png",
+    "identity": "-",
+    "hardenedRuntime": true,
+    "entitlements": "packaging/entitlements.mac.plist",
+    "entitlementsInherit": "packaging/entitlements.inherit.mac.plist",
+    "gatekeeperAssess": false,
+    "minimumSystemVersion": "13.0",
+    "extendInfo": {
+      "NSCameraUsageDescription": "La caméra sert à scanner les codes-barres des produits.",
+      "NSMicrophoneUsageDescription": "Le micro n’est jamais utilisé.",
+      "NSLocalNetworkUsageDescription": "L’application communique avec le poste principal du cabinet sur le réseau local."
+    },
+    "extraResources": [
+      {
+        "from": "build/server/gestion-stock",
+        "to": "server/gestion-stock"
+      }
+    ],
+    "signIgnore": ["Contents/Resources/server/gestion-stock$"]
+  },
+  "dmg": {
+    "title": "Gestion du stock ${version}"
+  },
+  "linux": {
+    "target": ["AppImage"],
+    "category": "Office",
+    "icon": "build/icon.png",
+    "synopsis": "Gestion des stocks du cabinet médical",
+    "extraResources": [
+      {
+        "from": "build/server/gestion-stock",
+        "to": "server/gestion-stock"
+      }
+    ]
+  }
+}

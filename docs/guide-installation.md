@@ -1,126 +1,113 @@
 # Guide d'installation — Gestion des stocks
 
 Ce guide est écrit pour une personne **qui n'est pas informaticienne**. Suivez les étapes dans l'ordre.
-Comptez 10 à 15 minutes pour le premier ordinateur, puis 2 minutes par autre appareil.
+Comptez 10 minutes pour le premier ordinateur, puis 3 minutes par autre ordinateur.
 
 ## Comment ça marche (en 3 phrases)
 
-- Le logiciel s'installe **sur un seul ordinateur du cabinet** : c'est le « serveur ». Laissez-le allumé pendant les heures d'ouverture.
-- Les autres ordinateurs, tablettes et téléphones du cabinet s'y connectent avec leur navigateur (Chrome, Edge, Safari…), **sans rien installer d'autre qu'un petit certificat de sécurité** (une seule fois par appareil).
-- Rien ne passe par Internet : tout reste dans votre cabinet.
+- Vous installez l'application **Gestion du stock** sur les ordinateurs du cabinet, comme n'importe quel logiciel. Un seul d'entre eux est le **poste principal** : c'est lui qui garde le stock. Laissez-le allumé, session ouverte, pendant les heures d'ouverture.
+- Les autres ordinateurs sont des **postes secondaires** : au premier lancement, ils se connectent au poste principal (une vérification à faire une seule fois).
+- Téléphones et tablettes utilisent leur navigateur (partie 5). Rien ne passe par Internet : tout reste dans votre cabinet.
 
 ## Ce qu'il vous faut
 
-- Un ordinateur Windows 10 ou 11, ou un Mac (macOS 13 ou plus récent), qui servira de serveur.
-- Les droits d'administrateur sur cet ordinateur (le mot de passe de votre session Windows ou Mac).
-- Le fichier d'installation :
-  - Windows : `GestionStock-Setup-….exe`
-  - Mac : `GestionStock-….pkg` (choisissez `arm64` si votre Mac a une puce Apple « M1, M2, M3… », sinon `x64`).
+- Des ordinateurs Windows 10 ou 11, ou des Mac (macOS 13 ou plus récent), sur le même réseau (box ou Wi-Fi du cabinet).
+- Le fichier d'installation de l'application :
+  - Windows : `GestionStock-Application-…-win-x64.exe`
+  - Mac : `GestionStock-Application-…-mac-arm64.dmg` si votre Mac a une puce Apple (« M1, M2, M3… »), sinon `…-mac-x64.dmg`.
   - Pas sûr pour le Mac ? Menu Apple > « À propos de ce Mac » : si vous lisez « Puce Apple », prenez `arm64`.
+- Aucun droit d'administrateur n'est nécessaire.
 
 > **À savoir :** ce logiciel n'est pas encore « signé » par un éditeur reconnu. Votre ordinateur affichera donc un avertissement la première fois. C'est normal : les étapes ci-dessous vous montrent comment continuer.
 
 ---
 
-## 1. Installer sur Windows (ordinateur serveur)
+## 1. Installer l'application
 
-1. **Double-cliquez** sur `GestionStock-Setup-….exe`.
-2. Windows affiche **« Windows a protégé votre ordinateur »** (écran bleu) :
+### Sur Windows
+
+1. **Double-cliquez** sur `GestionStock-Application-….exe`.
+2. Windows affiche **« Windows a protégé votre ordinateur »** (écran bleu SmartScreen) :
    - cliquez sur **« Informations complémentaires »**,
    - puis sur **« Exécuter quand même »**.
-3. Répondez **Oui** à la question « Voulez-vous autoriser cette application à apporter des modifications ? ».
-4. Cliquez sur **Suivant**, acceptez, puis **Installer**. Patientez environ une minute.
-5. À la fin, une fenêtre affiche votre **code d'installation** (une suite de lettres et de chiffres). **Notez-le sur papier** : vous en aurez besoin dans la partie 3.
-6. Si Windows demande d'autoriser le logiciel sur le réseau, choisissez **réseau privé** (celui de votre cabinet).
-7. Un raccourci **« Ouvrir le stock »** est apparu sur le bureau.
+3. L'installation se fait toute seule en quelques secondes, puis l'application s'ouvre. Une icône **Gestion du stock** est ajoutée sur le Bureau et dans le menu Démarrer.
 
-Le logiciel démarre tout seul à chaque allumage de l'ordinateur. Vous n'avez rien à lancer.
+### Sur Mac
 
-## 2. Installer sur Mac (ordinateur serveur)
+1. **Double-cliquez** sur le fichier `.dmg`. Une fenêtre s'ouvre : **glissez l'icône « Gestion du stock » sur le dossier « Applications »**.
+2. Ouvrez le dossier **Applications** et double-cliquez sur **Gestion du stock**. Le Mac répond qu'il **ne peut pas vérifier** l'application (« développeur non identifié ») : cliquez sur **OK** (ou **Terminé**).
+3. Ouvrez **Réglages Système › Confidentialité et sécurité**, descendez jusqu'à la phrase « *« Gestion du stock » a été bloqué…* » et cliquez sur **« Ouvrir quand même »**, puis confirmez avec le mot de passe de votre Mac.
+4. L'application s'ouvre. Pour la garder dans le Dock : clic droit sur son icône dans le Dock › **Options › Garder dans le Dock**.
 
-1. **Double-cliquez** sur `GestionStock-….pkg`.
-2. Le Mac répond **« ne peut pas être ouvert car il provient d'un développeur non identifié »** (ou « Apple ne peut pas vérifier… »). Voici comment l'ouvrir quand même :
-   - **Méthode 1 (la plus simple)** : faites un **clic droit** (ou touche `Ctrl` + clic) sur le fichier `.pkg`, choisissez **« Ouvrir »**, puis cliquez de nouveau sur **« Ouvrir »** dans la fenêtre qui s'affiche.
-   - **Méthode 2 (si « Ouvrir » n'apparaît pas, par exemple sous macOS 15)** : ouvrez **Réglages Système > Confidentialité et sécurité**, descendez jusqu'à la phrase « *GestionStock… a été bloqué* », puis cliquez sur **« Ouvrir quand même »** et saisissez le mot de passe de votre Mac.
-3. Suivez l'installation (**Continuer**, **Installer**), saisissez le mot de passe de votre Mac si on vous le demande.
-4. À la fin, une fenêtre affiche votre **code d'installation**. **Notez-le sur papier.**
-5. Un raccourci **« Ouvrir le stock »** se trouve dans le dossier **Applications**. Vous pouvez le glisser dans le Dock.
-
-> **Bon à savoir** : le logiciel n'apparaît pas comme une application avec une icône « GestionStock ». Il fonctionne en arrière-plan et s'utilise **dans le navigateur** : ouvrez « Ouvrir le stock », ou tapez directement `http://localhost:8080` dans Safari ou Chrome (pensez à l'ajouter aux favoris).
-
-Le logiciel démarre tout seul à chaque allumage du Mac.
-
-## 3. Premier démarrage : créer le compte principal
-
-1. Sur l'ordinateur serveur, double-cliquez sur **« Ouvrir le stock »**. Votre navigateur s'ouvre sur une page de bienvenue.
-2. Saisissez le **code d'installation** noté plus haut (s'il est demandé).
-3. Suivez les étapes à l'écran : nom du cabinet, puis votre identifiant et un **mot de passe d'au moins 12 caractères** (une phrase facile à retenir fonctionne très bien, par exemple « *cheval agrafe batterie* »).
-4. **Très important** : à la fin, le logiciel affiche un **code de récupération** (5 groupes de 5 caractères). **Imprimez-le** ou recopiez-le et **rangez-le en lieu sûr** (coffre, classeur fermé à clé). Il permet de restaurer vos données si l'ordinateur tombe en panne. Il n'est affiché **qu'une seule fois**.
-
-C'est terminé pour le serveur : le logiciel fonctionne déjà sur cet ordinateur.
-
-### Retrouver le code d'installation
-
-Le code ne sert qu'une fois. Si vous l'avez perdu avant de créer le compte :
-- **Windows** : ouvrez le menu Démarrer, tapez `cmd`, clic droit sur « Invite de commandes » > **Exécuter en tant qu'administrateur**, puis tapez :
-  `"C:\Program Files\GestionStock\gestion-stock.exe" print-setup-token`
-- **Mac** : ouvrez l'application **Terminal** et tapez :
-  `sudo -u _gestionstock /usr/local/gestion-stock/gestion-stock print-setup-token`
+Ces étapes ne sont à faire qu'une fois par ordinateur.
 
 ---
 
-## 4. Brancher les autres ordinateurs du cabinet
+## 2. Le poste principal (le premier ordinateur)
 
-Pour que le navigateur d'un autre ordinateur accepte la connexion sécurisée, il faut lui **installer le certificat du cabinet**. À faire **une seule fois par ordinateur**.
+1. Au premier lancement, l'application demande le rôle de l'ordinateur : choisissez **« Ce PC est le poste principal »**.
+2. Laissez cochée la case **« Démarrer automatiquement à l'ouverture de session »** (recommandé), puis cliquez sur **Démarrer**.
+3. Si Windows ou le Mac demande d'**autoriser les connexions réseau** : acceptez, pour les **réseaux privés** uniquement (jamais « public »). Sans cela, les autres postes ne pourront pas se connecter.
+4. L'assistant du logiciel s'affiche : nom du cabinet, puis votre identifiant et un **mot de passe d'au moins 12 caractères** (une phrase facile à retenir fonctionne très bien, par exemple « *cheval agrafe batterie* »). Aucun code d'installation n'est demandé sur ce poste.
+5. **Très important** : à la fin, le logiciel affiche un **code de récupération** (5 groupes de 5 caractères). **Imprimez-le** ou recopiez-le et **rangez-le en lieu sûr** (coffre, classeur fermé à clé). Il permet de restaurer vos données si l'ordinateur tombe en panne. Il n'est affiché **qu'une seule fois**.
 
-### 4.1 Trouver l'adresse du serveur
+**Fermer la fenêtre n'arrête pas le stock** : l'application reste active, avec son icône dans la **zone de notification** (en bas à droite sous Windows, parfois derrière la flèche « ^ ») ou dans la **barre des menus** en haut de l'écran du Mac. Clic sur cette icône :
 
-Sur l'ordinateur serveur, ouvrez le logiciel puis **Paramètres > Système** : l'écran affiche les **adresses du logiciel** (par exemple `https://192.168.1.20:8443`) et l'**empreinte du certificat** (une longue suite du type `AB:CD:12:…`). Notez l'adresse : c'est celle que vous taperez sur les autres appareils.
+- **Ouvrir Gestion du stock** ;
+- **Adresse pour les autres postes…** : l'adresse et le **code de vérification** à saisir sur les postes secondaires (le code est aussi affiché directement dans ce menu, et dans le logiciel : **Administration › Système**) ;
+- **Lancer à l'ouverture de session** : coché par défaut ;
+- **Quitter** : arrête le stock pour **tous** les postes.
 
-### 4.2 Télécharger le certificat
+Les données sont enregistrées dans le dossier de l'utilisateur qui a ouvert la session (`%APPDATA%\Gestion du stock\donnees` sous Windows, `~/Library/Application Support/Gestion du stock/donnees` sur Mac). Ouvrez donc toujours **la même session** sur le poste principal.
 
-Sur l'autre ordinateur, ouvrez le navigateur et tapez, dans la barre d'adresse (en remplaçant par **votre** adresse, **sans** le `s` de `https` et avec le port **8080**) :
+---
 
-`http://192.168.1.20:8080/certificat.html`
+## 3. Les postes secondaires (les autres ordinateurs)
 
-La page « Installer le certificat » s'affiche. Cliquez sur **« Télécharger le certificat »**. Vérifiez que l'**empreinte** affichée sur la page est **identique** à celle de l'écran Paramètres > Système du serveur : c'est ce qui vous garantit que le certificat vient bien de chez vous.
+1. Installez l'application (partie 1), puis choisissez **« Ce PC se connecte au poste principal »**.
+2. Allez **devant le poste principal** : clic sur l'icône de l'application › **Adresse pour les autres postes…** (ou, dans le logiciel, **Administration › Système**). Notez :
+   - l'**adresse**, par exemple `PC-ACCUEIL.local` ou `192.168.1.20` ;
+   - le **code de vérification** : 16 lettres et chiffres en 4 groupes, par exemple `K7QF-2M9D-XR4T-8HWA`.
+3. Sur le poste secondaire, saisissez l'**adresse** puis le **code de vérification**, et cliquez sur **« Se connecter »**. Les majuscules, les espaces et les tirets n'ont pas d'importance ; la lettre O et le chiffre 0 sont équivalents, de même que I, L et 1.
+   Vous pouvez aussi cliquer sur **« Rechercher sur le réseau »** puis sur une adresse trouvée : ces adresses sont marquées **« non vérifié »**, car n'importe quel appareil du réseau peut répondre. C'est le **code** qui prouve qu'il s'agit bien du poste principal.
+4. - Le code est accepté : c'est terminé.
+   - L'application répond que **le code ne correspond pas** : vérifiez le code et l'adresse. Si le code est juste, **ne continuez pas** et prévenez la personne qui gère l'informatique du cabinet : un autre appareil se fait peut-être passer pour le poste principal.
 
-### 4.3 Installer le certificat
+> Lisez toujours le code **sur l'écran du poste principal**. Ne saisissez jamais un code reçu par message, par courriel ou dicté au téléphone par une personne que vous ne connaissez pas.
 
-**Sur Windows**
-1. Double-cliquez sur le fichier téléchargé `gestion-stock-ca.crt`.
-2. **Installer le certificat…** > choisissez **Ordinateur local** > **Suivant** (acceptez la demande d'autorisation).
-3. Choisissez **« Placer tous les certificats dans le magasin suivant »** > **Parcourir** > **« Autorités de certification racines de confiance »** > **OK** > **Suivant** > **Terminer**.
-4. Fermez puis rouvrez le navigateur. *(Firefox : Paramètres > Vie privée et sécurité > Certificats > Afficher les certificats > Autorités > Importer.)*
+Ensuite, l'application s'ouvre directement sur le stock. Si le poste principal est éteint, elle le signale ; la consultation hors ligne (lecture seule) reste possible pour les utilisateurs déjà connectés sur ce poste.
 
-**Sur Mac**
-1. Double-cliquez sur le fichier `gestion-stock-ca.crt` : « Trousseaux d'accès » s'ouvre. Choisissez le trousseau **Système**.
-2. Double-cliquez sur **« Gestion des stocks - CA locale »**, ouvrez la ligne **« Se fier »** et choisissez **« Toujours approuver »**.
-3. Fermez la fenêtre et saisissez le mot de passe du Mac pour valider.
+> Conseil : préférez le **nom** du poste principal (`PC-ACCUEIL.local`) à son adresse en chiffres, qui peut changer après un redémarrage de la box.
 
-### 4.4 Ouvrir le logiciel
+---
 
-Dans le navigateur, tapez l'adresse du serveur avec **`https`** et le port **8443** (par exemple `https://192.168.1.20:8443`). Le cadenas apparaît sans avertissement. Ajoutez la page à vos favoris.
+## 4. Vous aviez la version 0.1 (service installé)
 
-> Astuce : si vous tapez par erreur l'adresse en `http://…:8080`, le logiciel vous redirige tout seul vers l'adresse sécurisée.
+Si la version 0.1 (« service Gestion des stocks » avec le raccourci « Ouvrir le stock ») est déjà installée sur le PC serveur, l'application le détecte au premier lancement et propose **« Se connecter au serveur déjà installé »** : choisissez-le. L'adresse `127.0.0.1` (« ce PC ») est déjà remplie ; saisissez le **code de vérification** affiché dans le logiciel (**Administration › Système**, en l'ouvrant dans le navigateur comme avant). Si cet écran n'affiche pas de code, mettez d'abord le service à jour avec l'installateur « service » de la même version. Vos données restent où elles sont, le service continue de tourner comme avant, et l'application remplace simplement le navigateur.
+
+Pour passer ensuite au mode « poste principal » (sans service) : dans le logiciel, **Administration › Sauvegardes**, créez et téléchargez une sauvegarde ; désinstallez l'ancienne version ; dans l'application, **Fichier › Changer de mode…** › **poste principal**, puis restaurez la sauvegarde avec le **code de récupération**. Le certificat et donc le **code de vérification** changent : refaites la partie 3 sur les postes secondaires.
 
 ---
 
 ## 5. Téléphones et tablettes du cabinet
 
-Le téléphone doit être connecté au **Wi-Fi du cabinet**. Commencez comme pour un ordinateur : ouvrez `http://ADRESSE-DU-SERVEUR:8080/certificat.html` et téléchargez le certificat.
+Ils utilisent leur **navigateur**, avec le **certificat du cabinet** à installer une seule fois. Le téléphone doit être connecté au **Wi-Fi du cabinet**.
+
+1. Ouvrez `http://ADRESSE-DU-POSTE-PRINCIPAL:8080/certificat.html` (remplacez par l'adresse de la partie 3, **sans** le `s` de `https` et avec le port **8080**), et touchez **« Télécharger le certificat »**. Vérifiez que l'**empreinte** affichée est **identique** à celle de l'écran Administration › Système.
 
 ### iPhone et iPad
 1. Ouvrez la page **avec Safari** et touchez **« Télécharger le certificat »**, puis **Autoriser**.
 2. Ouvrez **Réglages** : touchez **« Profil téléchargé »** (en haut), puis **Installer** (code de l'appareil si demandé).
 3. Allez dans **Réglages > Général > Informations > Réglages du certificat de confiance** et **activez** « Gestion des stocks - CA locale ».
-4. Ouvrez ensuite `https://ADRESSE-DU-SERVEUR:8443` dans Safari.
+4. Ouvrez ensuite `https://ADRESSE-DU-POSTE-PRINCIPAL:8443` dans Safari et ajoutez-la à l'écran d'accueil.
 
 ### Téléphone ou tablette Android
 1. Téléchargez le certificat avec **Chrome**.
 2. **Paramètres > Sécurité** (ou « Sécurité et confidentialité ») **> Plus de paramètres de sécurité > Chiffrement et identifiants > Installer un certificat > Certificat CA**.
 3. Touchez **« Installer quand même »** et choisissez le fichier téléchargé.
-4. Ouvrez ensuite `https://ADRESSE-DU-SERVEUR:8443` dans Chrome. Le scan de codes-barres avec la caméra fonctionne alors normalement.
+4. Ouvrez ensuite `https://ADRESSE-DU-POSTE-PRINCIPAL:8443` dans Chrome. Le scan de codes-barres avec la caméra fonctionne alors normalement.
+
+Un ordinateur peut aussi utiliser un navigateur au lieu de l'application : installez alors le certificat comme ci-dessus (Windows : double-clic sur le fichier › **Installer le certificat…** › **Ordinateur local** › magasin **« Autorités de certification racines de confiance »** ; Mac : trousseau **Système**, puis **« Toujours approuver »**).
 
 ---
 
@@ -128,30 +115,39 @@ Le téléphone doit être connecté au **Wi-Fi du cabinet**. Commencez comme pou
 
 | Je vois… | Que faire |
 |---|---|
-| « Votre connexion n'est pas privée » dans le navigateur | Le certificat n'est pas installé sur cet appareil (partie 4.3), ou le navigateur n'a pas été fermé puis rouvert. |
-| « Adresse non reconnue » | Vous utilisez un autre nom ou une autre adresse que celles de Paramètres > Système. Tapez exactement l'adresse affichée. |
-| La page ne s'ouvre pas du tout | Le serveur est éteint, ou l'appareil n'est pas sur le Wi-Fi du cabinet. Sous Windows, vérifiez que le réseau est de type **Privé** (Paramètres > Réseau et Internet > propriétés du Wi-Fi). |
-| L'adresse a changé après un redémarrage du routeur | Rien à faire : le logiciel met à jour son certificat tout seul (sans réinstaller quoi que ce soit). Utilisez la nouvelle adresse affichée dans Paramètres > Système. |
-| J'ai changé d'ordinateur serveur | Installez le logiciel sur le nouveau, puis restaurez la dernière sauvegarde (Paramètres > Sauvegardes) avec le code de récupération. Le certificat de cabinet sera à réinstaller sur chaque appareil. |
+| « Le serveur du stock n'a pas pu démarrer » (poste principal) | Une autre application utilise les ports 8080/8443, ou la version 0.1 (service) est installée : choisissez **Fichier › Changer de mode…** puis « Se connecter au serveur déjà installé » (partie 4). |
+| « Le poste principal ne répond pas » (poste secondaire) | Le poste principal est éteint, sa session n'est pas ouverte, l'application y a été quittée, ou ce poste n'est pas sur le réseau du cabinet. Sous Windows, vérifiez que le réseau est de type **Privé** (Paramètres > Réseau et Internet > propriétés du Wi-Fi). |
+| « Poste injoignable » dans l'assistant | Vérifiez l'adresse (partie 3) et que l'accès réseau a été autorisé sur le poste principal (partie 2, étape 3). |
+| « Connexion sécurisée impossible avec ce certificat » | Utilisez exactement le nom ou l'adresse affichés dans Administration › Système du poste principal. |
+| L'adresse en chiffres a changé après un redémarrage de la box | Sur le poste secondaire : **Fichier › Changer de mode…**, puis reconnectez-vous en utilisant le **nom** du poste principal. |
+| J'ai changé d'ordinateur principal | Installez l'application sur le nouveau (poste principal), puis restaurez la dernière sauvegarde (Administration › Sauvegardes) avec le code de récupération. Refaites la partie 3 sur les postes secondaires et la partie 5 sur les téléphones. |
+
+Journal technique du poste principal : `journaux/serveur.log` dans le dossier de l'application (voir partie 2).
 
 ## 7. Mettre à jour
 
-Lancez simplement le **nouveau fichier d'installation** par-dessus l'ancien. Une **sauvegarde automatique** est faite avant toute mise à jour et vos données sont conservées. Le certificat des postes reste valable.
+Téléchargez la nouvelle version et installez-la **par-dessus** l'ancienne (Windows : double-clic sur le nouveau fichier ; Mac : glissez la nouvelle application dans Applications et choisissez **Remplacer**). Quittez d'abord l'application (icône › Quitter). Une **sauvegarde automatique** est faite avant toute mise à jour du stock et vos données sont conservées. Les postes secondaires n'ont rien à refaire.
+
+L'application ne vérifie **pas** elle-même s'il existe une nouvelle version (elle n'envoie aucune requête sur Internet). Installez **chaque nouvelle version publiée**, sur tous les postes : elles contiennent aussi les correctifs de sécurité du moteur d'affichage. La version installée est indiquée dans **Administration › Système**.
 
 ## 8. Désinstaller
 
-- **Windows** : Paramètres > Applications > « Gestion des stocks » > Désinstaller.
-- **Mac** : demandez de l'aide à votre informaticien (le service doit être arrêté proprement).
+- **Windows** : Paramètres > Applications > « Gestion du stock » > Désinstaller (le lancement à l'ouverture de session est retiré aussi).
+- **Mac** : quittez l'application, puis glissez-la de Applications vers la Corbeille.
 
-Vos **données ne sont jamais supprimées** automatiquement : elles restent dans `C:\ProgramData\GestionStock` (Windows) ou `/Library/Application Support/GestionStock` (Mac).
+- **Linux (AppImage)** : supprimez le fichier `.AppImage` et, si le lancement automatique était activé, `~/.config/autostart/gestion-stock-bureau.desktop`.
+
+Vos **données ne sont jamais supprimées** automatiquement : elles restent dans le dossier indiqué en partie 2.
 
 ---
 
-## Pour l'informaticien (Linux, Docker, options)
+## Pour l'informaticien
 
-- **Linux** : décompressez l'archive `gestion-stock-…-linux-….tar.gz` puis `sudo ./install.sh` (utilisateur système `gestion-stock`, service systemd durci, données dans `/var/lib/gestion-stock`).
+- **Application** : Electron, une seule instance ; ADR [0080](adr/0080-application-electron.md). Le poste principal lance l'exécutable du serveur embarqué (`resources/server/gestion-stock`) avec `--lan --data-dir <dossier utilisateur>/donnees` : HTTPS **8443**, HTTP **8080** (page du certificat et redirection ; application en clair sur `localhost` seulement). La fenêtre du poste principal affiche `https://127.0.0.1:8443` en n'acceptant que la CA locale de son dossier de données ; elle refuse de démarrer si un autre programme occupe déjà 8080 ou 8443, et refuse un exécutable serveur modifié ou un lancement avec des options inconnues (débogage, proxy…). Code de vérification des postes : dérivé de l'empreinte SHA-256 de la CA (aussi dans `journaux/serveur.log`). Configuration : `configuration-bureau.json` dans le dossier de l'application (le supprimer relance l'assistant).
+- **Poste secondaire** : la CA du cabinet est épinglée dans l'application seulement (rien n'est installé dans le magasin de certificats du système) ; seul l'hôte choisi est concerné.
+- **Linux** (bonus) : `GestionStock-Application-…-linux-x86_64.AppImage` (`chmod +x`, puis lancer ; démarrage automatique via `~/.config/autostart`).
+- **Installateurs « service » (intégrateurs)** : toujours publiés. Windows `GestionStock-Setup-….exe` (Inno Setup, service WinSW, données `C:\ProgramData\GestionStock`, règle de pare-feu profil Privé, droits administrateur), Mac `GestionStock-….pkg` (LaunchDaemon, données `/Library/Application Support/GestionStock`), Linux `gestion-stock-…-linux-….tar.gz` + `sudo ./install.sh` (systemd durci, `/var/lib/gestion-stock`). Le service démarre avec la machine, sans session ouverte ; le code d'installation s'obtient par `gestion-stock print-setup-token` exécuté avec les droits du service. Les postes s'y connectent avec l'application (mode secondaire) ou un navigateur.
 - **Docker** : `GS_EXTRA_NAMES=192.168.1.20 docker compose -f packaging/docker/compose.yaml up -d` (remplacez par l'adresse du PC hôte : elle est ajoutée au certificat). Données dans le volume `gestion-stock-data`.
-- **Ports** : HTTPS **8443** (application), HTTP **8080** (page du certificat, redirection vers HTTPS ; l'application elle-même n'est servie en clair que sur `localhost`). Options : `--https-port`, `--port`, `--extra-name`, et `--tls-cert/--tls-key` pour fournir son propre certificat.
-- **Pare-feu Windows** : ouvert pour le profil réseau **Privé** uniquement (jamais Public).
-- **Sécurité** : l'autorité de certification locale est limitée par construction (NameConstraints) aux noms et plages privées du cabinet ; sa clé privée est chiffrée dans le dossier de données (`tls/`). Voir `docs/adr/0002-tls-ca-locale.md`.
-- **Signature** : paquets non signés pour l'instant (décision du client) ; l'avertissement SmartScreen / Gatekeeper est attendu.
+- **Options du serveur** : `--https-port`, `--port`, `--extra-name`, et `--tls-cert/--tls-key` pour fournir son propre certificat.
+- **Sécurité** : l'autorité de certification locale est limitée par construction (NameConstraints) aux noms et plages privées du cabinet ; sa clé privée est chiffrée dans le dossier de données (`tls/`). Voir [ADR 0002](adr/0002-tls-ca-locale.md).
+- **Signature** : paquets non signés (décision du client) ; application Mac signée ad hoc, non notarisée ; l'avertissement SmartScreen / Gatekeeper est attendu. Vérifiez les fichiers avec les sommes `.sha256` publiées.

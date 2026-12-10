@@ -1,4 +1,8 @@
-# Publication (§1.1) : exécutable unique + installateur par plateforme, sur runners natifs.
+# Publication (§1.1, ADR 0080) : sur runners natifs, par plateforme :
+#   - l'APPLICATION DE BUREAU (choix principal) : Windows NSIS par utilisateur, macOS DMG + zip
+#     (arm64 et x64, signature ad hoc), Linux AppImage ;
+#   - les installateurs « service » 0.1.x (Inno Setup, .pkg, archive Linux) et l'image Docker,
+#     conservés pour les intégrateurs.
 # Les installateurs ne sont PAS signés (signature Authenticode / Developer ID reportée par décision
 # du client) : voir docs/guide-installation.md (SmartScreen, Gatekeeper).
 #
@@ -23,7 +27,7 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -47,6 +51,62 @@ jobs:
       # Exécutable unique pour la plateforme du runner + vérification de démarrage.
       - name: Exécutable (SEA)
         run: npm run build:sea
+
+      # --- Application de bureau (Electron, ADR 0080) : embarque l'exécutable construit ci-dessus ---
+      # 1) Construction DE TEST (crochets GS_DESKTOP_SMOKE* compilés, jamais distribuée) : le paquet
+      #    (fusibles, ASAR, runtime renforcé macOS, serveur embarqué) démarre, affiche la page du
+      #    serveur en HTTPS épinglé, refuse un faux serveur sur la boucle locale (RT3-01).
+      - name: Application de bureau (construction de test)
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          set -euo pipefail
+          npm run dist:test -w desktop -- --dir "--$ARCH"
+          case "$RUNNER_OS" in
+            Windows) exe=desktop/release/win-unpacked/GestionStock.exe; run=() ;;
+            macOS) exe=$(ls -d desktop/release/mac*/GestionStock.app)/Contents/MacOS/GestionStock; run=() ;;
+            Linux)
+              sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+              exe=desktop/release/linux-unpacked/GestionStock; run=(xvfb-run -a) ;;
+          esac
+          ${run[@]+"${run[@]}"} node desktop/scripts/smoke.mjs "$PWD/$exe"
+          ${run[@]+"${run[@]}"} node desktop/scripts/smoke.mjs --imposteur "$PWD/$exe"
+          ${run[@]+"${run[@]}"} node desktop/scripts/smoke.mjs --imposteur --ipv6 "$PWD/$exe"
+          rm -rf desktop/release
+
+      # 2) Paquets LIVRÉS (construction normale, sans crochets de test).
+      - name: Application de bureau
+        shell: bash
+        env:
+          RUNNER_OS_NAME: ${{ runner.os }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS_NAME" in
+            Windows) target=(--win nsis) ;;
+            macOS) target=(--mac dmg zip) ;;
+            Linux) target=(--linux AppImage) ;;
+          esac
+          npm run dist -w desktop -- "${target[@]}" "--$ARCH"
+          ls -l desktop/release
+
+      # 3) Le binaire livré démarre (runtime renforcé macOS, RT3-06), ne contient aucun crochet de
+      #    test (RT3-04) et refuse les commutateurs dangereux sans ouvrir de port (RT3-05).
+      - name: Vérification du paquet livré
+        shell: bash
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            Windows) node desktop/scripts/smoke.mjs --production "$PWD/desktop/release/win-unpacked/GestionStock.exe" ;;
+            macOS) node desktop/scripts/smoke.mjs --production "$(ls -d "$PWD"/desktop/release/mac*/GestionStock.app)/Contents/MacOS/GestionStock" ;;
+            Linux)
+              node desktop/scripts/smoke.mjs --production "$PWD/desktop/release/linux-unpacked/GestionStock"
+              node desktop/scripts/smoke.mjs --production "$(ls "$PWD"/desktop/release/GestionStock-Application-*.AppImage)" ;;
+          esac
 
       - name: Version
         id: version
@@ -88,9 +148,16 @@ jobs:
       - name: Somme de contrôle
         shell: bash
         run: |
+          sum() { (sha256sum "$1" 2>/dev/null || shasum -a 256 "$1") > "$1.sha256"; }
           cd packaging/sea/dist
           for f in GestionStock-* gestion-stock-*.tar.gz; do
-            [ -f "$f" ] && (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") > "$f.sha256"
+            [ -f "$f" ] && sum "$f"
+          done
+          ls -l
+          cd ../../../desktop/release
+          for f in GestionStock-Application-*.exe GestionStock-Application-*.dmg \
+            GestionStock-Application-*.zip GestionStock-Application-*.AppImage; do
+            [ -f "$f" ] && sum "$f"
           done
           ls -l
 
@@ -100,6 +167,11 @@ jobs:
           name: gestion-stock-${{ matrix.name }}
           if-no-files-found: error
           path: |
+            desktop/release/GestionStock-Application-*.exe
+            desktop/release/GestionStock-Application-*.dmg
+            desktop/release/GestionStock-Application-*.zip
+            desktop/release/GestionStock-Application-*.AppImage
+            desktop/release/*.sha256
             packaging/sea/dist/GestionStock-*
             packaging/sea/dist/gestion-stock-*.tar.gz
             packaging/sea/dist/*.sha256

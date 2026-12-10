@@ -16,7 +16,7 @@ import { mkdirSync } from 'node:fs';
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
 import type { Server as TlsServer } from 'node:tls';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isDirectRun } from './direct-run.js';
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
 import { buildApp } from './app.js';
 import { DB_FILE, runCli } from './cli.js';
@@ -50,6 +50,12 @@ import {
 } from './tls/lan-addresses.js';
 import { createPlainHttpHandler } from './tls/plain-http.js';
 import { createTlsRuntime, type TlsRuntime } from './tls/runtime.js';
+import { verificationCode } from './tls/verification-code.js';
+import {
+  CONTROL_TOKEN_ENV,
+  MIN_CONTROL_TOKEN_LENGTH,
+  watchControlChannel,
+} from './control-channel.js';
 import { systemClock, type Clock } from './types.js';
 
 const HOUSEKEEPING_JOB = 'housekeeping' as const;
@@ -329,6 +335,7 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
     if (caFingerprint) {
       if (tls.caCreated()) log('Autorité de certification locale créée (première utilisation).');
       log(`Empreinte du certificat de la CA (SHA-256) : ${caFingerprint}`);
+      log(`Code de vérification des postes : ${verificationCode(caFingerprint) ?? '—'}`);
       if (config.lan) {
         log(
           `Installer le certificat sur chaque poste : http://<adresse-du-PC>:${port}/certificat.html`,
@@ -379,6 +386,12 @@ export async function main(argv: readonly string[], env: NodeJS.ProcessEnv): Pro
       return 2;
   }
 
+  const controlToken = env[CONTROL_TOKEN_ENV] ?? '';
+  if (config.stdinControl && controlToken.length < MIN_CONTROL_TOKEN_LENGTH) {
+    process.stderr.write(`--stdin-control exige ${CONTROL_TOKEN_ENV} (jeton aléatoire)\n`);
+    return 2;
+  }
+
   let server: RunningServer;
   try {
     server = await startServer({ config });
@@ -403,15 +416,17 @@ export async function main(argv: readonly string[], env: NodeJS.ProcessEnv): Pro
     };
     process.once('SIGINT', () => shutdown('SIGINT'));
     process.once('SIGTERM', () => shutdown('SIGTERM'));
+    if (config.stdinControl) {
+      // RT3-10 : arrêt propre demandé par l'application de bureau (aussi sous Windows).
+      watchControlChannel(process.stdin, controlToken, (event) =>
+        shutdown(event === 'arret' ? 'Arrêt demandé' : 'Entrée standard fermée'),
+      );
+    }
   });
 }
 
 /* c8 ignore next 5 */
-if (
-  !hasExplicitEntry() &&
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+if (!hasExplicitEntry() && isDirectRun(import.meta.url)) {
   void main(process.argv.slice(2), process.env).then((code) => {
     process.exitCode = code;
   });

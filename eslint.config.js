@@ -154,7 +154,7 @@ export default tseslint.config(
   },
   {
     // Scripts de build et d'empaquetage (Node, hors projet TypeScript) : sortie console légitime.
-    files: ['packaging/**/*.mjs', 'scripts/**/*.mjs'],
+    files: ['packaging/**/*.mjs', 'scripts/**/*.mjs', 'desktop/scripts/**/*.mjs'],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: {
       ...tseslint.configs.disableTypeChecked.languageOptions,
@@ -164,6 +164,7 @@ export default tseslint.config(
         Buffer: 'readonly',
         URL: 'readonly',
         setTimeout: 'readonly',
+        clearTimeout: 'readonly',
       },
     },
     rules: { ...tseslint.configs.disableTypeChecked.rules, 'no-console': 'off' },

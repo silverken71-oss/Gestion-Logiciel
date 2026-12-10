@@ -43,6 +43,53 @@ jobs:
       - name: Construction de la SPA
         run: npm run build -w web
 
+  # Application de bureau (ADR 0080) : démarrage réel d'Electron sous xvfb — poste principal
+  # (serveur SEA lancé par l'application), poste secondaire (CA épinglée), contre-épreuve (CA
+  # étrangère refusée), régressions red team n° 3, puis application empaquetée (fusibles, ASAR)
+  # via electron-builder --dir : construction de test puis paquet livré.
+  desktop:
+    name: Application de bureau (Linux, xvfb)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.x'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Exécutable du serveur (SEA)
+        run: npm run build:sea
+      - name: Binaire Electron (téléchargé explicitement, scripts npm désactivés)
+        run: npm run electron:install -w desktop
+      - name: Construction de test (crochets GS_DESKTOP_SMOKE*, jamais distribuée)
+        run: npm run build:test -w desktop
+      # Ubuntu 24.04 bloque les espaces de noms non privilégiés : nécessaires au bac à sable de Chromium.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Poste principal (HTTPS 127.0.0.1, CA locale épinglée)
+        run: xvfb-run -a node desktop/scripts/smoke.mjs
+      - name: Poste secondaire (CA épinglée)
+        run: xvfb-run -a node desktop/scripts/smoke.mjs --secondaire
+      - name: Contre-épreuve (CA d'un autre serveur refusée)
+        run: xvfb-run -a node desktop/scripts/smoke.mjs --ca-etrangere
+      - name: RT3-01 — faux serveur sur la boucle locale (IPv4 puis ::1) refusé
+        run: |
+          xvfb-run -a node desktop/scripts/smoke.mjs --imposteur
+          xvfb-run -a node desktop/scripts/smoke.mjs --imposteur --ipv6
+      - name: RT3-07 — exécutable serveur modifié refusé
+        run: xvfb-run -a node desktop/scripts/smoke.mjs --serveur-altere
+      - name: Application empaquetée (répertoire, construction de test)
+        run: |
+          npm exec -w desktop -- electron-builder --config electron-builder.json --publish never --linux dir --x64
+          xvfb-run -a node desktop/scripts/smoke.mjs "$PWD/desktop/release/linux-unpacked/GestionStock"
+      - name: Paquet livré (sans crochets de test, commutateurs dangereux refusés)
+        run: |
+          npm run build -w desktop
+          npm exec -w desktop -- electron-builder --config electron-builder.json --publish never --linux dir --x64
+          node desktop/scripts/smoke.mjs --production "$PWD/desktop/release/linux-unpacked/GestionStock"
+
   audit:
     name: Audit des dépendances
     runs-on: ubuntu-latest
@@ -56,7 +103,9 @@ jobs:
           node-version: '24.x'
       - name: Vulnérabilités des dépendances de production (bloquant)
         run: npm audit --omit=dev --audit-level=moderate
-      - name: Vulnérabilités des outils de développement (rapport)
-        run: npm audit --audit-level=high || true
+      # RT3-08 : outillage de build (electron-builder) sans vulnérabilité critique ni haute ;
+      # `overrides.tar` dans package.json (app-builder-lib et node-gyp exigent encore tar 7).
+      - name: Vulnérabilités des outils de développement (bloquant au-delà de « modérée »)
+        run: npm audit --audit-level=high
       - name: Signatures et provenance du registre
         run: npm ci --ignore-scripts && npm audit signatures

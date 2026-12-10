@@ -4,6 +4,7 @@
  *
  *   gestion-stock [start] [--data-dir <dossier>] [--port <n>] [--https-port <n>] [--lan]
  *                         [--host <adresse>] [--allow-public] [--tls-cert <pem> --tls-key <pem>]
+ *                         [--stdin-control]
  *
  * Variables : `GS_DATA_DIR`, `GS_PORT`, `GS_HTTPS_PORT`, `GS_LISTEN` (`lan` = toutes les
  * interfaces), `GS_HOST`. Deux écoutes : HTTPS (8443, CA locale générée au 1er démarrage) pour le
@@ -38,6 +39,11 @@ export interface ServerConfig {
   lan: boolean;
   /** `--allow-public` : sert aussi les IP publiques (bandeau et audit). */
   allowPublic: boolean;
+  /**
+   * `--stdin-control` (application de bureau, RT3-10) : arrêt propre sur la ligne
+   * `arret <GS_CONTROL_TOKEN>` reçue sur l'entrée standard, ou à sa fermeture (parent arrêté).
+   */
+  stdinControl: boolean;
 }
 
 export class ConfigError extends Error {
@@ -73,6 +79,7 @@ export function parseConfig(
     .filter((n) => n.length > 0);
   let lan = env.GS_LISTEN === 'lan';
   let allowPublic = false;
+  let stdinControl = false;
 
   const value = (i: number, name: string): string => {
     const v = argv[i];
@@ -113,6 +120,9 @@ export function parseConfig(
       case '--allow-public':
         allowPublic = true;
         break;
+      case '--stdin-control':
+        stdinControl = true;
+        break;
       default:
         if (arg.startsWith('--')) throw new ConfigError(`Option inconnue : ${arg}`);
         positional.push(arg);
@@ -142,5 +152,6 @@ export function parseConfig(
     extraNames,
     lan: resolvedHost !== LOOPBACK_HOST && resolvedHost !== 'localhost' && resolvedHost !== '::1',
     allowPublic,
+    stdinControl,
   };
 }

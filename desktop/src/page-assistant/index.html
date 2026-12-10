@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Gestion du stock — Première utilisation</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="assistant.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="icon.png" alt="" width="56" height="56" />
+        <h1>Gestion du stock</h1>
+      </header>
+
+      <section id="etape-choix">
+        <h2>Bienvenue</h2>
+        <p>
+          Indiquez le rôle de cet ordinateur dans le cabinet. Vous pourrez le changer plus tard.
+        </p>
+
+        <div id="service-existant" class="encart" hidden>
+          <p>
+            <strong>Une version précédente semble installée sur ce PC</strong> (service « Gestion du
+            stock »). Vous pouvez vous y connecter : vos données restent là où elles sont.
+          </p>
+          <button id="btn-service" class="principal" type="button">
+            Se connecter au serveur déjà installé
+          </button>
+        </div>
+
+        <div class="choix">
+          <button id="btn-choix-principal" class="carte" type="button">
+            <strong>Ce PC est le poste principal</strong>
+            <span
+              >Le stock est enregistré sur cet ordinateur. Il doit être allumé pour que les autres
+              postes, téléphones et tablettes y accèdent.</span
+            >
+          </button>
+          <button id="btn-choix-secondaire" class="carte" type="button">
+            <strong>Ce PC se connecte au poste principal</strong>
+            <span>Le stock est déjà installé sur un autre ordinateur du cabinet.</span>
+          </button>
+        </div>
+      </section>
+
+      <section id="etape-principal" hidden>
+        <h2>Poste principal</h2>
+        <p>
+          L’application va créer le stock sur cet ordinateur puis afficher l’assistant de
+          configuration du cabinet (compte administrateur, code de récupération).
+        </p>
+        <label class="case">
+          <input id="demarrage-auto" type="checkbox" checked />
+          Démarrer automatiquement à l’ouverture de session (recommandé : les autres postes trouvent
+          toujours le stock)
+        </label>
+        <p class="aide">
+          À la première ouverture, Windows ou macOS peut demander d’autoriser les connexions réseau
+          : acceptez pour les <strong>réseaux privés</strong> uniquement.
+        </p>
+        <div class="actions">
+          <button class="retour" type="button">Retour</button>
+          <button id="btn-principal" class="principal" type="button">Démarrer</button>
+        </div>
+      </section>
+
+      <section id="etape-secondaire" hidden>
+        <h2>Se connecter au poste principal</h2>
+        <p>
+          Sur le poste principal, ouvrez l’application puis
+          <strong>Administration › Système</strong> (ou clic droit sur l’icône « Gestion du stock »
+          près de l’horloge › <strong>Adresse pour les autres postes</strong>) : l’adresse et le
+          <strong>code de vérification</strong> y sont affichés.
+        </p>
+        <p id="service-local-aide" class="encart" hidden>
+          Serveur déjà installé sur ce PC : l’adresse est <strong>127.0.0.1</strong>. Le code de
+          vérification est affiché dans <strong>Administration › Système</strong> de ce serveur (si
+          vous ne le voyez pas, mettez d’abord le serveur à jour avec l’installateur de la même
+          version).
+        </p>
+        <label for="adresse">Nom ou adresse du poste principal</label>
+        <input
+          id="adresse"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="ex. : PC-ACCUEIL.local ou 192.168.1.20"
+        />
+        <div class="actions gauche">
+          <button id="btn-rechercher" type="button">Rechercher sur le réseau</button>
+        </div>
+        <p id="resultats-aide" class="aide" hidden>
+          Postes qui répondent sur le réseau : <strong>non vérifiés</strong>. Seul le code de
+          vérification ci-dessous prouve qu’il s’agit bien du poste principal du cabinet.
+        </p>
+        <ul id="resultats" class="resultats"></ul>
+        <label for="code">Code de vérification (16 caractères)</label>
+        <input
+          id="code"
+          class="code"
+          type="text"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          maxlength="19"
+          placeholder="XXXX-XXXX-XXXX-XXXX"
+        />
+        <p class="aide">
+          Recopiez le code lu <strong>sur l’écran du poste principal</strong>, jamais un code reçu
+          par message ou par téléphone d’une personne inconnue. Si l’application refuse le code, ne
+          continuez pas et prévenez la personne qui gère l’informatique du cabinet.
+        </p>
+        <p id="erreur-adresse" class="erreur" role="alert" hidden></p>
+        <div class="actions">
+          <button class="retour" type="button">Retour</button>
+          <button id="btn-connecter" class="principal" type="button">Se connecter</button>
+        </div>
+      </section>
+
+      <p id="occupe" class="occupe" role="status" hidden>Veuillez patienter…</p>
+    </main>
+  </body>
+</html>
