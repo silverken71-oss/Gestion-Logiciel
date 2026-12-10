@@ -112,7 +112,8 @@ serveur modifié et les commutateurs dangereux sur le paquet livré.
 - macOS : DMG + zip par architecture (arm64 sur `macos-15`, x64 sur `macos-15-intel`), signature
   **ad hoc** (`identity: "-"`, exigée sur Apple Silicon) avec **runtime renforcé** (RT3-06) et
   droits minimaux (`packaging/entitlements*.mac.plist` : JIT de V8, caméra pour l'application ;
-  ni `disable-library-validation` ni `allow-dyld-environment-variables`), non notarisé :
+  `disable-library-validation`, indispensable tant que la signature est ad hoc ; jamais
+  `allow-dyld-environment-variables`), non notarisé :
   Réglages › Confidentialité et sécurité › « Ouvrir quand même ».
   `NSCameraUsageDescription` et `NSLocalNetworkUsageDescription` renseignés.
 - Linux (bonus) : AppImage.
@@ -193,8 +194,12 @@ Rapport : `docs/securite/rapport-redteam-3.md` (section « Corrections » : comm
   encore ouvert.
 - **RT3-06 — macOS.** Runtime renforcé avec signature ad hoc ; l'exécutable serveur embarqué est
   signé avec les droits « hérités » (JIT seulement). Limite : sans identité Developer ID, pas de
-  notarisation ; la validation des bibliothèques reste active (pas de
-  `disable-library-validation`).
+  notarisation. **Révision 0.2.1** : `disable-library-validation` est rétabli. Avec une signature
+  ad hoc, l'exécutable et « Electron Framework » n'ont pas d'identifiant d'équipe et macOS (26)
+  refuse de charger le framework (« different Team IDs ») : la 0.2.0 s'arrêtait au lancement sur
+  un Mac réel, alors que le test de démarrage passait sur les machines de CI. Les autres
+  protections du runtime renforcé restent actives (variables DYLD refusées, mémoire protégée).
+  À retirer avec une identité Developer ID.
 - **RT3-07 — intégrité.** SHA-256 de l'exécutable serveur calculé à la construction
   (`--require-server` pour `dist`) et vérifié avant chaque lancement et relance. L'installation par
   utilisateur reste dans un dossier inscriptible par l'utilisateur : la protection vaut contre une
