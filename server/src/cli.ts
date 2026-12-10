@@ -10,6 +10,7 @@
  * oublié » par le réseau. Les autres commandes (`start`, `verify-backup`, `version`) sont
  * fournies par l'exécutable principal (WP7/WP10).
  */
+import { hasExplicitEntry } from './runtime/entry-flag.js';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -166,7 +167,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
 }
 
 /* c8 ignore next 4 */
-if (isDirectRun(import.meta.url)) {
+if (!hasExplicitEntry() && isDirectRun(import.meta.url)) {
   void runCli(process.argv.slice(2), process).then((code) => {
     process.exitCode = code;
   });

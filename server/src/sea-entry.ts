@@ -3,6 +3,7 @@
  * avec esbuild (CommonJS : pas d'attente de haut niveau). Dans un exécutable SEA, `process.argv`
  * commence par le chemin de l'exécutable puis les arguments utilisateur.
  */
+import './runtime/sea-entry-flag.js';
 import { main } from './main.js';
 
 main(process.argv.slice(2), process.env).then(
