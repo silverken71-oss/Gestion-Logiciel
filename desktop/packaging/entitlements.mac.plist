@@ -4,14 +4,21 @@
   Application principale (runtime renforcé, RT3-06) : droits minimaux.
   - allow-jit, allow-unsigned-executable-memory : moteur JavaScript V8 (Electron).
   - device.camera : scan des codes-barres (invite TCC à la première utilisation).
-  Volontairement ABSENTS : disable-library-validation, allow-dyld-environment-variables
-  (injection DYLD_INSERT_LIBRARIES), device.audio-input, get-task-allow.
+  - disable-library-validation : INDISPENSABLE avec une signature ad hoc. Sans identité
+    Developer ID, ni l'exécutable ni « Electron Framework » n'ont d'identifiant d'équipe ; la
+    validation des bibliothèques refuse alors de charger le framework (« different Team IDs ») et
+    l'application s'arrête au lancement sur un Mac réel (constaté en 0.2.0 sous macOS 26).
+    À retirer dès qu'une identité Developer ID sera disponible.
+  Volontairement ABSENTS : allow-dyld-environment-variables (injection DYLD_INSERT_LIBRARIES),
+  device.audio-input, get-task-allow.
 -->
 <plist version="1.0">
   <dict>
     <key>com.apple.security.cs.allow-jit</key>
     <true/>
     <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>
     <true/>
     <key>com.apple.security.device.camera</key>
     <true/>

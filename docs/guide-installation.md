@@ -34,9 +34,9 @@ Comptez 10 minutes pour le premier ordinateur, puis 3 minutes par autre ordinate
 
 ### Sur Mac
 
-1. **Double-cliquez** sur le fichier `.dmg`. Une fenêtre s'ouvre : **glissez l'icône « Gestion du stock » sur le dossier « Applications »**.
-2. Ouvrez le dossier **Applications** et double-cliquez sur **Gestion du stock**. Le Mac répond qu'il **ne peut pas vérifier** l'application (« développeur non identifié ») : cliquez sur **OK** (ou **Terminé**).
-3. Ouvrez **Réglages Système › Confidentialité et sécurité**, descendez jusqu'à la phrase « *« Gestion du stock » a été bloqué…* » et cliquez sur **« Ouvrir quand même »**, puis confirmez avec le mot de passe de votre Mac.
+1. **Double-cliquez** sur le fichier `.dmg`. Une fenêtre s'ouvre : **glissez l'icône « GestionStock » sur le dossier « Applications »**.
+2. Ouvrez le dossier **Applications** et double-cliquez sur **GestionStock** (sur Mac, l'application porte ce nom, sans espace). Le Mac répond qu'il **ne peut pas vérifier** l'application (« développeur non identifié ») : cliquez sur **OK** (ou **Terminé**).
+3. Ouvrez **Réglages Système › Confidentialité et sécurité**, descendez jusqu'à la phrase « *« GestionStock » a été bloqué…* » et cliquez sur **« Ouvrir quand même »**, puis confirmez avec le mot de passe de votre Mac.
 4. L'application s'ouvre. Pour la garder dans le Dock : clic droit sur son icône dans le Dock › **Options › Garder dans le Dock**.
 
 Ces étapes ne sont à faire qu'une fois par ordinateur.
@@ -133,7 +133,7 @@ L'application ne vérifie **pas** elle-même s'il existe une nouvelle version (e
 ## 8. Désinstaller
 
 - **Windows** : Paramètres > Applications > « Gestion du stock » > Désinstaller (le lancement à l'ouverture de session est retiré aussi).
-- **Mac** : quittez l'application, puis glissez-la de Applications vers la Corbeille.
+- **Mac** : quittez l'application, puis glissez **GestionStock** de Applications vers la Corbeille.
 
 - **Linux (AppImage)** : supprimez le fichier `.AppImage` et, si le lancement automatique était activé, `~/.config/autostart/gestion-stock-bureau.desktop`.
 

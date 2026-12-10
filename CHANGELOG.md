@@ -2,6 +2,17 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions : [SemVer](https://semver.org/lang/fr/).
 
+## [0.2.1] — 2026-12-10
+
+### Corrigé
+
+- **macOS** : l'application s'arrêtait dès le lancement (« Vérifiez auprès du développeur… »).
+  Avec une signature ad hoc, la validation des bibliothèques du runtime renforcé empêchait le
+  chargement d'Electron Framework ; elle est désactivée pour cette seule raison (ADR 0080).
+- **macOS** : fermer la fenêtre en plein écran laissait un écran noir ; le plein écran est
+  quitté avant de masquer la fenêtre.
+- Guide d'installation : sur Mac, l'application s'appelle **GestionStock** dans Applications.
+
 ## [0.2.0] — 2026-12-10
 
 ### Ajouté

@@ -44,7 +44,7 @@ describe('empaquetage de l’application de bureau', () => {
     expect(read('../src/autostart.ts')).toMatch(/name: LOGIN_ITEM_NAME/);
   });
 
-  it('macOS : runtime renforcé avec droits minimaux, sans désactiver la validation (RT3-06)', () => {
+  it('macOS : runtime renforcé, droits minimaux compatibles avec la signature ad hoc (RT3-06)', () => {
     expect(builder.mac).toMatchObject({
       identity: '-',
       hardenedRuntime: true,
@@ -56,11 +56,13 @@ describe('empaquetage de l’application de bureau', () => {
     expect(keys('../packaging/entitlements.mac.plist')).toEqual([
       'com.apple.security.cs.allow-jit',
       'com.apple.security.cs.allow-unsigned-executable-memory',
+      'com.apple.security.cs.disable-library-validation',
       'com.apple.security.device.camera',
     ]);
     expect(keys('../packaging/entitlements.inherit.mac.plist')).toEqual([
       'com.apple.security.cs.allow-jit',
       'com.apple.security.cs.allow-unsigned-executable-memory',
+      'com.apple.security.cs.disable-library-validation',
     ]);
   });
 
