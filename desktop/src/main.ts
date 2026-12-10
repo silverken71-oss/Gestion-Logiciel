@@ -33,6 +33,7 @@ import { installGlobalGuards, allowOrigin, pinCa, setAppOrigin } from './securit
 import { resolveServerCommand, serverArgs, type ServerCommand } from './server-command.js';
 import { ServerProcess } from './server-process.js';
 import { deleteConfig, loadConfig, saveConfig } from './store.js';
+import { hideWindow } from './window-hide.js';
 import { verificationCode } from '../../server/src/tls/verification-code.js';
 
 /** Test de démarrage : impossible dans un paquet livré (constante `false` à la construction). */
@@ -106,7 +107,7 @@ function createAppWindow(current: DesktopConfig): BrowserWindow {
     if (quitting || current.mode !== 'principal') return;
     // Poste principal : la fenêtre se ferme, le serveur continue pour les autres postes.
     event.preventDefault();
-    win.hide();
+    hideWindow(win);
     if (!trayHintShown && tray && process.platform === 'win32') {
       trayHintShown = true;
       tray.displayBalloon({
