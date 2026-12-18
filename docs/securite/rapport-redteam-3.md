@@ -210,6 +210,9 @@ Choix assumé (ADR : aucune requête sortante). Conséquence : Chromium/Electron
 affichent du contenu réseau. **Correctif** : afficher la version et une date de fin de support recommandée dans
 Administration › Système ; avis dans les notes de version ; mentionner dans le guide la réinstallation régulière.
 
+**Suite (0.3.0)** : à la demande du client, l'application recherche et installe elle-même les nouvelles versions
+(manifeste signé hors de GitHub, vérifié avant toute installation) : voir l'ADR 0081, section « Analyse de sécurité ».
+
 ## RT3-12 : Info : désinstallation et recherche réseau
 
 - La désinstallation NSIS ne retire pas l'entrée de connexion (HKCU `Run` posée par `setLoginItemSettings`) ni
@@ -277,12 +280,12 @@ macOS arm64/x64 et Linux). Chaque test échoue sur le commit audité `cb21c648fd
 | RT3-08 | `npm audit fix`, `overrides.tar` 8.1.6 ; `npm audit --audit-level=high` bloquant en CI (0 critique, 0 haute) | `4f7cf4d` | job CI « Audit des dépendances » ; `packaging.test.ts` |
 | RT3-09 | Liens externes : HTTPS seulement, depuis `window.open`/`target=_blank` uniquement, confirmation affichant l'hôte, une à la fois ; navigations hors origine seulement bloquées | `ed853f0` | `redteam3.test.ts` « RT3-09 » ; `logic.test.ts` |
 | RT3-10 | Arrêt propre par l'entrée standard (`--stdin-control`, jeton par lancement dans l'environnement ; fermeture du tube = arrêt) puis arrêt forcé | `8d21fc9`, `50491e4`, `4a5502a` | `server/test/control-channel.test.ts` (serveur réel : arrêt propre, code 0) |
-| RT3-11 | Documenté : aucune requête sortante, avis de nouvelle version non activé faute de serveur de publication ; version dans Administration › Système ; guide « installer chaque nouvelle version » | ce commit | — |
+| RT3-11 | Documenté : aucune requête sortante, avis de nouvelle version non activé faute de serveur de publication ; version dans Administration › Système ; guide « installer chaque nouvelle version ». **Révisé en 0.3.0 (ADR 0081, demande du client)** : l'application recherche (au démarrage puis toutes les 24 h, désactivable) et installe les nouvelles versions ; manifeste signé SSHSIG (clé hors GitHub) vérifié avec la clé publique embarquée, taille et SHA-256 de chaque installateur, refus des retours en arrière ; analyse de sécurité dans l'ADR 0081 | ce commit, puis branche `claude/mises-a-jour` | `mises-a-jour.test.ts` ; `smoke.mjs --mise-a-jour` |
 | RT3-12 | Désinstalleur NSIS : valeur `Run` à nom fixe retirée (hors mise à jour) ; AppImage documentée ; recherche sans interfaces virtuelles (noms, préfixes MAC, interfaces sans adresse matérielle) | `59a0811`, `50491e4` | `packaging.test.ts` ; `redteam3.test.ts` « RT3-12 » |
 
 Limites restantes : l'installation par utilisateur reste inscriptible par l'utilisateur (un
 attaquant ayant ses droits peut remplacer l'application entière) ; pas d'identité Developer ID ni
-de signature Authenticode (décision du client) ; pas de mise à jour automatique ; un service 0.1.x
+de signature Authenticode (décision du client) ; mises à jour automatiques depuis 0.3.0 (ADR 0081) ; un service 0.1.x
 antérieur à cette version n'affiche pas de code et doit être mis à jour avant la connexion.
 
 Vérification : CI verte sur `4a5502a` (lint, types, tests sous Linux, Windows et macOS, audit,

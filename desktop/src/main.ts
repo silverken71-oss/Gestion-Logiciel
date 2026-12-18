@@ -9,6 +9,7 @@
  * Une seule instance. Aucune intégration Node dans les pages ; voir `security.ts`.
  * Application installée : arguments de lancement en liste blanche (RT3-05) ; crochets du test de
  * démarrage absents des paquets livrés (`__GS_TEST_HOOKS__`, RT3-04).
+ * Mises à jour : recherche, fenêtre, installation et redémarrage (`updater.ts`, ADR 0081).
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,6 +34,15 @@ import { installGlobalGuards, allowOrigin, pinCa, setAppOrigin } from './securit
 import { resolveServerCommand, serverArgs, type ServerCommand } from './server-command.js';
 import { ServerProcess } from './server-process.js';
 import { deleteConfig, loadConfig, saveConfig } from './store.js';
+import {
+  checkForUpdates,
+  prefs as updatePrefs,
+  runPendingInstall,
+  setAutomaticChecks,
+  smokeUpdate,
+  startUpdater,
+  updatesConfigured,
+} from './updater.js';
 import { hideWindow } from './window-hide.js';
 import { verificationCode } from '../../server/src/tls/verification-code.js';
 
@@ -198,6 +208,21 @@ async function changeMode(): Promise<void> {
   app.quit();
 }
 
+/** Éléments « mises à jour » du menu Fichier et du menu de l'icône de notification. */
+function updateMenuItems(): Electron.MenuItemConstructorOptions[] {
+  const configured = updatesConfigured();
+  return [
+    { label: 'Rechercher les mises à jour…', click: () => void checkForUpdates(true) },
+    {
+      label: 'Rechercher automatiquement les mises à jour',
+      type: 'checkbox',
+      enabled: configured,
+      checked: configured && updatePrefs().automatique,
+      click: (item) => setAutomaticChecks(item.checked),
+    },
+  ];
+}
+
 function buildAppMenu(): void {
   const template: Electron.MenuItemConstructorOptions[] = [
     ...(process.platform === 'darwin' ? [{ label: APP_NAME, role: 'appMenu' as const }] : []),
@@ -206,6 +231,8 @@ function buildAppMenu(): void {
       submenu: [
         { label: 'Recharger', accelerator: 'CmdOrCtrl+R', click: () => mainWindow?.reload() },
         { label: 'Changer de mode…', click: () => void changeMode() },
+        { type: 'separator' },
+        ...updateMenuItems(),
         { type: 'separator' },
         { label: 'Quitter', role: 'quit' },
       ],
@@ -277,6 +304,8 @@ function createTray(current: PrincipalConfig): void {
             render(next.autoStart);
           },
         },
+        { type: 'separator' },
+        ...updateMenuItems(),
         { type: 'separator' },
         { label: 'Quitter (arrête le stock pour tous les postes)', click: () => app.quit() },
       ]),
@@ -430,6 +459,14 @@ if (refusal) {
       }
     });
 
+    // Mise à jour prête : lancée après l'arrêt du serveur, juste avant la sortie (ADR 0081).
+    app.on('will-quit', (event) => {
+      const launching = runPendingInstall();
+      if (!launching) return;
+      event.preventDefault();
+      void launching.finally(() => app.exit(0));
+    });
+
     app.on('window-all-closed', () => {
       if (config?.mode === 'principal' && !quitting) return; // reste dans la zone de notification
       if (!config && wizardWindow === null) app.quit();
@@ -444,11 +481,26 @@ if (refusal) {
       installGlobalGuards();
       serveWizardFiles(join(DIST, 'assistant'));
       buildAppMenu();
+      if (__GS_TEST_HOOKS__ && SMOKE && process.env.GS_DESKTOP_SMOKE_MAJ_URL) {
+        setTimeout(() => fail('délai dépassé'), SMOKE_TIMEOUT_MS).unref();
+        process.stdout.write(`GS_DESKTOP_SMOKE_MAJ ${await smokeUpdate()}\n`);
+        app.exit(0);
+        return;
+      }
       if (__GS_TEST_HOOKS__ && SMOKE) {
         setTimeout(() => fail('délai dépassé'), SMOKE_TIMEOUT_MS).unref();
         await startMode(smokeConfig(), false);
         return;
       }
+      startUpdater({
+        isPrincipal: () => config?.mode === 'principal',
+        window: () => mainWindow,
+        setStatus: (text) => tray?.setToolTip(text ?? `${APP_NAME} — poste principal`),
+        refreshMenus: () => {
+          buildAppMenu();
+          refreshTray?.();
+        },
+      });
       const saved = loadConfig(app.getPath('userData'));
       if (saved) {
         await startMode(saved, launchedHidden(process.argv));

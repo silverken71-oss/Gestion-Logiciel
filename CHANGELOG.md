@@ -2,6 +2,24 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions : [SemVer](https://semver.org/lang/fr/).
 
+## [0.3.0] — 2026-12-18
+
+### Ajouté
+
+- **Mises à jour depuis l'application** (ADR 0081, demande du client) : au démarrage puis une fois
+  par jour, l'application vérifie s'il existe une nouvelle version et propose de l'installer
+  (« Installer maintenant », « Plus tard », « Ignorer cette version »). Elle la télécharge, en
+  vérifie l'authenticité (manifeste signé, empreinte de chaque fichier), l'installe et redémarre ;
+  les données sont conservées. Menu « Rechercher les mises à jour… » (et dans l'icône de
+  notification) ; recherche automatique désactivable.
+- Workflow de publication : manifeste `mise-a-jour.json` signé (`ssh-keygen`, secret
+  `GS_UPDATE_SIGNING_KEY`) et vérifié avec la clé publique embarquée avant d'être joint.
+
+### Modifié
+
+- L'application contacte désormais GitHub (HTTPS, sans identifiant ni cookie) pour les mises à
+  jour : décision RT3-11 révisée à la demande du client.
+
 ## [0.2.1] — 2026-12-10
 
 ### Corrigé

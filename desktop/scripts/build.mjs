@@ -58,7 +58,21 @@ if (existsSync(seaExe)) {
 rmSync(DIST, { recursive: true, force: true });
 mkdirSync(join(DIST, 'assistant'), { recursive: true });
 
-const node = nodeBundleOptions({ version, testHooks, serverSha256 });
+// Clé publique des mises à jour (ADR 0081) : lignes de commentaire retirées, une clé au plus.
+const keyLines = readFileSync(join(ROOT, 'packaging', 'cle-mise-a-jour.pub'), 'utf8')
+  .split(/\r?\n/)
+  .map((l) => l.trim())
+  .filter((l) => l !== '' && !l.startsWith('#'));
+if (
+  keyLines.length > 1 ||
+  (keyLines[0] && !/^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5[A-Za-z0-9+/=]+( .*)?$/.test(keyLines[0]))
+) {
+  console.error('packaging/cle-mise-a-jour.pub : une seule clé « ssh-ed25519 … » attendue');
+  process.exit(1);
+}
+const updatePublicKey = keyLines[0] ?? '';
+
+const node = nodeBundleOptions({ version, testHooks, serverSha256, updatePublicKey });
 
 await build({ ...node, entryPoints: [join(SRC, 'main.ts')], outfile: join(DIST, 'main.cjs') });
 await build({
@@ -93,5 +107,6 @@ renderIcons([
 console.log(
   `Application de bureau ${version} construite dans desktop/dist/` +
     `${testHooks ? ' (crochets de test ACTIFS : ne pas distribuer)' : ''}` +
-    ` — serveur ${serverSha256 ? `SHA-256 ${serverSha256}` : 'non construit'}`,
+    ` — serveur ${serverSha256 ? `SHA-256 ${serverSha256}` : 'non construit'}` +
+    ` — mises à jour ${updatePublicKey ? 'activées' : 'désactivées (aucune clé publique)'}`,
 );

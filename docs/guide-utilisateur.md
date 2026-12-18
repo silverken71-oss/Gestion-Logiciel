@@ -474,6 +474,8 @@ Menu : « Administration » > « Journal d'audit ». Ce journal enregistre, sans
 
 **Je suis déconnecté pendant une saisie.** La session a expiré par inactivité. Reconnectez-vous et recommencez la saisie : elle n'a pas été enregistrée.
 
+**Une fenêtre propose une nouvelle version du logiciel.** Cliquez sur « Installer maintenant » à un moment calme : l'application se ferme, se met à jour et se rouvre seule ; vos données sont conservées. Sur l'ordinateur principal, les autres postes n'ont pas accès au stock pendant environ une minute. « Plus tard » reporte la question (voir le guide d'installation, partie 7).
+
 **L'ordinateur du cabinet est en panne ou a été remplacé.** Contactez l'administrateur : il restaure la dernière sauvegarde sur le nouvel ordinateur avec le code de récupération (partie 3.5).
 
 # 6. Glossaire

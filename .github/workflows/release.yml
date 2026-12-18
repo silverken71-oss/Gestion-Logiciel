@@ -6,6 +6,12 @@
 # Les installateurs ne sont PAS signés (signature Authenticode / Developer ID reportée par décision
 # du client) : voir docs/guide-installation.md (SmartScreen, Gatekeeper).
 #
+# Mises à jour (ADR 0081) : le job « manifeste » produit mise-a-jour.json (version, notes, taille
+# et SHA-256 de chaque installateur de l'application) et le signe avec le secret de dépôt
+# GS_UPDATE_SIGNING_KEY (clé ed25519 OpenSSH) ; la signature est vérifiée contre la clé publique
+# embarquée (desktop/packaging/cle-mise-a-jour.pub). Sans secret : avertissement, installateurs
+# publiés sans manifeste (les applications ne proposeront pas cette version).
+#
 # Prérequis Windows : variable de dépôt WINSW_SHA256 = empreinte SHA-256 de WinSW-x64.exe v2.12.0
 # (vérifiée avant utilisation ; le build échoue si elle est absente ou fausse).
 name: Release
@@ -80,6 +86,7 @@ jobs:
           ${run[@]+"${run[@]}"} node desktop/scripts/smoke.mjs "$PWD/$exe"
           ${run[@]+"${run[@]}"} node desktop/scripts/smoke.mjs --imposteur "$PWD/$exe"
           ${run[@]+"${run[@]}"} node desktop/scripts/smoke.mjs --imposteur --ipv6 "$PWD/$exe"
+          ${run[@]+"${run[@]}"} node desktop/scripts/smoke.mjs --mise-a-jour "$PWD/$exe"
           rm -rf desktop/release
 
       # 2) Paquets LIVRÉS (construction normale, sans crochets de test).
@@ -193,10 +200,104 @@ jobs:
           persist-credentials: false
       - run: docker build -f packaging/docker/Dockerfile -t gestion-stock:ci .
 
+  # Manifeste signé des mises à jour (ADR 0081). Aussi exécuté lors d'un essai (sans publication)
+  # pour vérifier la chaîne complète, signature comprise si le secret est présent.
+  manifeste:
+    name: Manifeste des mises à jour
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      signe: ${{ steps.signature.outputs.signe }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.version || github.ref }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.x'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: artifacts
+          pattern: gestion-stock-*
+          merge-multiple: true
+      - name: Manifeste
+        env:
+          TAG: ${{ inputs.version || (github.event_name == 'release' && github.ref_name) || '' }}
+        run: |
+          set -euo pipefail
+          pkg=$(node -p "require('./desktop/package.json').version")
+          if [ -n "${TAG}" ]; then
+            if ! [[ "${TAG}" =~ ^[vV][0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::warning::Étiquette ${TAG} hors format vX.Y.Z : pas de manifeste (préversion non proposée en mise à jour)."
+              exit 0
+            fi
+            version="${TAG:1}"
+            [ "${version}" = "${pkg}" ] || {
+              echo "::error::L'étiquette ${TAG} ne correspond pas à la version ${pkg} de desktop/package.json"; exit 1; }
+          else
+            version="${pkg}"
+          fi
+          mkdir -p mise-a-jour
+          node desktop/scripts/manifeste-mise-a-jour.mjs --version "${version}" --dossier artifacts \
+            --changelog CHANGELOG.md --sortie mise-a-jour/mise-a-jour.json
+          cat mise-a-jour/mise-a-jour.json
+      # La clé privée n'existe que dans un fichier temporaire 0600, supprimé à la sortie ; elle
+      # n'est jamais affichée. La signature est revérifiée avec la clé publique EMBARQUÉE dans
+      # l'application : un mauvais secret fait échouer la publication au lieu de publier un
+      # manifeste que les applications refuseraient.
+      - name: Signature
+        id: signature
+        env:
+          GS_UPDATE_SIGNING_KEY: ${{ secrets.GS_UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ ! -f mise-a-jour/mise-a-jour.json ]; then
+            echo "signe=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "${GS_UPDATE_SIGNING_KEY:-}" ]; then
+            echo "::warning::Secret GS_UPDATE_SIGNING_KEY absent : installateurs publiés SANS manifeste de mise à jour (les applications installées ne proposeront pas cette version)."
+            echo "signe=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          pub=$(grep -v '^#' desktop/packaging/cle-mise-a-jour.pub | grep -m1 . || true)
+          if [ -z "${pub}" ]; then
+            echo "::error::desktop/packaging/cle-mise-a-jour.pub ne contient aucune clé publique : impossible de vérifier la signature."
+            exit 1
+          fi
+          umask 077
+          keyfile=$(mktemp)
+          allowed=$(mktemp)
+          trap 'rm -f "$keyfile" "$allowed"' EXIT
+          printf '%s\n' "${GS_UPDATE_SIGNING_KEY}" | tr -d '\r' > "$keyfile"
+          cd mise-a-jour
+          if ! ssh-keygen -Y sign -f "$keyfile" -n gestion-stock-mise-a-jour mise-a-jour.json < /dev/null; then
+            echo "::error::Signature impossible : le secret GS_UPDATE_SIGNING_KEY doit être la clé PRIVÉE ed25519 au format OpenSSH, sans phrase de passe (contenu complet du fichier, lignes BEGIN/END comprises)."
+            exit 1
+          fi
+          printf 'publication namespaces="gestion-stock-mise-a-jour" %s\n' "${pub}" > "$allowed"
+          if ! ssh-keygen -Y verify -f "$allowed" -I publication -n gestion-stock-mise-a-jour \
+            -s mise-a-jour.json.sig < mise-a-jour.json; then
+            echo "::error::La clé privée du secret GS_UPDATE_SIGNING_KEY ne correspond PAS à la clé publique embarquée (desktop/packaging/cle-mise-a-jour.pub) : les applications refuseraient cette mise à jour. Corrigez le secret (ou la clé publique) puis relancez."
+            exit 1
+          fi
+          echo "Signature vérifiée avec la clé publique embarquée."
+          echo "signe=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.signature.outputs.signe == 'true'
+        with:
+          name: mise-a-jour
+          if-no-files-found: error
+          path: |
+            mise-a-jour/mise-a-jour.json
+            mise-a-jour/mise-a-jour.json.sig
+
   release:
     name: Publication
     if: github.event_name == 'release' || inputs.version != ''
-    needs: [build, docker]
+    needs: [build, docker, manifeste]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -204,7 +305,13 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts
+          pattern: gestion-stock-*
           merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.manifeste.outputs.signe == 'true'
+        with:
+          name: mise-a-jour
+          path: mise-a-jour
       - name: Joindre les installateurs à la version publiée
         env:
           GH_TOKEN: ${{ github.token }}
@@ -218,3 +325,11 @@ jobs:
           find artifacts -type f -print0 | sort -z | xargs -0 ls -l
           find artifacts -type f -print0 | xargs -0 \
             gh release upload "${VERSION}" --repo "${GITHUB_REPOSITORY}" --clobber
+          # Manifeste signé joint EN DERNIER : une application ne voit la version qu'une fois
+          # tous les installateurs disponibles.
+          if [ -f mise-a-jour/mise-a-jour.json ] && [ -f mise-a-jour/mise-a-jour.json.sig ]; then
+            gh release upload "${VERSION}" --repo "${GITHUB_REPOSITORY}" --clobber \
+              mise-a-jour/mise-a-jour.json mise-a-jour/mise-a-jour.json.sig
+          else
+            echo "::warning::Version publiée sans manifeste de mise à jour."
+          fi

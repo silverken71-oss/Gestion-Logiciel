@@ -4,9 +4,9 @@
  */
 
 /**
- * @param {{ version: string, testHooks: boolean, serverSha256: string }} options
+ * @param {{ version: string, testHooks: boolean, serverSha256: string, updatePublicKey?: string }} options
  */
-export function nodeBundleOptions({ version, testHooks, serverSha256 }) {
+export function nodeBundleOptions({ version, testHooks, serverSha256, updatePublicKey = '' }) {
   return {
     bundle: true,
     platform: 'node',
@@ -21,6 +21,7 @@ export function nodeBundleOptions({ version, testHooks, serverSha256 }) {
       'process.env.GS_DESKTOP_VERSION': JSON.stringify(version),
       __GS_TEST_HOOKS__: JSON.stringify(testHooks),
       __GS_SERVER_SHA256__: JSON.stringify(serverSha256),
+      __GS_UPDATE_PUBLIC_KEY__: JSON.stringify(updatePublicKey),
     },
   };
 }

@@ -9,6 +9,11 @@
 
 /** Lancement à l'ouverture de session (fenêtre masquée). */
 export const HIDDEN_ARG = '--hidden';
+/**
+ * Relance par l'installateur Windows après une mise à jour (`--force-run` de NSIS, ADR 0081) :
+ * sans effet dans l'application, seulement accepté.
+ */
+export const UPDATED_ARG = '--updated';
 
 export interface ArgsPolicy {
   platform: NodeJS.Platform;
@@ -19,13 +24,14 @@ export interface ArgsPolicy {
 /**
  * Arguments refusés (vide = lancement accepté). `argv` = `process.argv.slice(1)` du paquet.
  *  - `--hidden` : lancement à l'ouverture de session ;
+ *  - `--updated` : relance par l'installateur Windows après une mise à jour (ADR 0081) ;
  *  - macOS : `-psn_…` (identifiant de processus ajouté par le Finder sur d'anciens systèmes) ;
  *  - Linux : `--no-sandbox`, ajouté par l'intégration de bureau des AppImage (le bac à sable
  *    SUID ne peut pas fonctionner dans une AppImage) ; même privilège que l'utilisateur.
  */
 export function refusedArguments(argv: readonly string[], policy: ArgsPolicy): string[] {
   return argv.filter((arg) => {
-    if (arg === HIDDEN_ARG) return false;
+    if (arg === HIDDEN_ARG || arg === UPDATED_ARG) return false;
     if (policy.platform === 'darwin' && /^-psn_\d+_\d+$/.test(arg)) return false;
     if (arg === '--no-sandbox' && (policy.platform === 'linux' || policy.testHooks)) return false;
     return true;
