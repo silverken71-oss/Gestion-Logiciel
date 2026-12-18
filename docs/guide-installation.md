@@ -126,9 +126,19 @@ Journal technique du poste principal : `journaux/serveur.log` dans le dossier de
 
 ## 7. Mettre à jour
 
-Téléchargez la nouvelle version et installez-la **par-dessus** l'ancienne (Windows : double-clic sur le nouveau fichier ; Mac : glissez la nouvelle application dans Applications et choisissez **Remplacer**). Quittez d'abord l'application (icône › Quitter). Une **sauvegarde automatique** est faite avant toute mise à jour du stock et vos données sont conservées. Les postes secondaires n'ont rien à refaire.
+**À partir de la version 0.3.0, l'application se met à jour elle-même.** Quand une nouvelle version est publiée, une fenêtre s'ouvre (au démarrage, puis une fois par jour) : « Une nouvelle version de Gestion du stock est disponible », avec les nouveautés.
 
-L'application ne vérifie **pas** elle-même s'il existe une nouvelle version (elle n'envoie aucune requête sur Internet). Installez **chaque nouvelle version publiée**, sur tous les postes : elles contiennent aussi les correctifs de sécurité du moteur d'affichage. La version installée est indiquée dans **Administration › Système**.
+- **Installer maintenant** : l'application télécharge la nouvelle version, vérifie qu'elle provient bien de l'éditeur, se ferme, l'installe et se rouvre toute seule (une à deux minutes). Sur le **poste principal**, le stock est indisponible pour les autres postes pendant ce temps : choisissez un moment calme. Vos données sont conservées (une sauvegarde automatique est faite avant toute mise à jour du stock).
+- **Plus tard** : la question sera reposée au prochain démarrage ou le lendemain.
+- **Ignorer cette version** : elle ne sera plus proposée automatiquement (la suivante, si).
+
+Pour vérifier à tout moment : menu **Fichier › Rechercher les mises à jour…** (ou, sur le poste principal, clic sur l'icône de notification › **Rechercher les mises à jour…**). La case **Rechercher automatiquement les mises à jour**, au même endroit, désactive la recherche quotidienne. Mettez à jour **tous les postes** : les nouvelles versions contiennent aussi les correctifs de sécurité du moteur d'affichage. La version installée est indiquée dans **Administration › Système**.
+
+Si la mise à jour automatique échoue (pas d'Internet, ordinateur protégé), l'application propose d'ouvrir la page de téléchargement : téléchargez alors la nouvelle version et installez-la **par-dessus** l'ancienne (Windows : double-clic sur le nouveau fichier ; Mac : glissez la nouvelle application dans Applications et choisissez **Remplacer**), après avoir quitté l'application (icône › Quitter). **Mac** : la mise à jour automatique n'est possible que si l'application a été glissée dans le dossier **Applications** (et non lancée depuis l'image disque).
+
+**Versions 0.2.x** : elles ne savent pas se mettre à jour seules ; installez la 0.3.0 à la main une dernière fois comme ci-dessus.
+
+**Seule communication avec Internet** : pour les mises à jour, l'application interroge le site de publication (GitHub, connexion chiffrée, sans identifiant ni donnée du cabinet). Le stock lui-même ne quitte jamais le cabinet.
 
 ## 8. Désinstaller
 
@@ -151,3 +161,4 @@ Vos **données ne sont jamais supprimées** automatiquement : elles restent dans
 - **Options du serveur** : `--https-port`, `--port`, `--extra-name`, et `--tls-cert/--tls-key` pour fournir son propre certificat.
 - **Sécurité** : l'autorité de certification locale est limitée par construction (NameConstraints) aux noms et plages privées du cabinet ; sa clé privée est chiffrée dans le dossier de données (`tls/`). Voir [ADR 0002](adr/0002-tls-ca-locale.md).
 - **Signature** : paquets non signés (décision du client) ; application Mac signée ad hoc, non notarisée ; l'avertissement SmartScreen / Gatekeeper est attendu. Vérifiez les fichiers avec les sommes `.sha256` publiées.
+- **Mises à jour** (ADR [0081](adr/0081-mises-a-jour.md)) : requêtes HTTPS vers `api.github.com`, `github.com`, `objects.githubusercontent.com` et `release-assets.githubusercontent.com` (proxy et certificats du système), au démarrage + 30 s puis toutes les 24 h. Chaque version porte un manifeste `mise-a-jour.json` signé (`ssh-keygen -Y sign`, namespace `gestion-stock-mise-a-jour`) ; l'application vérifie la signature avec sa clé publique embarquée, puis la taille et le SHA-256 de l'installateur. Journal : `journaux/mise-a-jour.log` ; réglages : `preferences-mise-a-jour.json` dans le dossier de l'application. Vérification manuelle d'une version : `ssh-keygen -Y verify -f signataires -I publication -n gestion-stock-mise-a-jour -s mise-a-jour.json.sig < mise-a-jour.json` (fichier `signataires` : `publication ` suivi de la clé publique).

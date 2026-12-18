@@ -80,7 +80,7 @@ reste compatible avec le fusible `RunAsNode` désactivé (le binaire n'est pas E
 | Paquet | ASAR avec intégrité (Windows, macOS ; **non appliquée par Electron sous Linux**) ; SHA-256 de l'exécutable serveur embarqué dans `main.cjs` et vérifié avant chaque lancement ; aucune dépendance de production dans l'application |
 | Ligne de commande | paquet installé : arguments en liste blanche (`--hidden`, `-psn_…` macOS, `--no-sandbox` Linux), commutateurs Chromium dangereux refusés avant `ready` (RT3-05) |
 | Crochets de test | `GS_DESKTOP_SMOKE*` compilés seulement par `build:test` / `dist:test` ; éliminés des paquets livrés (RT3-04) |
-| Mises à jour | Electron 45.7.0 (dernière stable maintenue) ; Dependabot ; réinstallation pour mettre à jour (pas d'auto-update, aucune requête sortante, voir RT3-11) |
+| Mises à jour | Electron 45.7.0 (dernière stable maintenue) ; Dependabot ; **depuis 0.3.0** : recherche, téléchargement et installation depuis l'application, manifeste signé SSHSIG vérifié avec la clé publique embarquée (ADR 0081) ; seule requête hors du cabinet (GitHub, HTTPS, sans identifiant), désactivable |
 
 Le test de démarrage (`desktop/scripts/smoke.mjs`, CI Linux sous xvfb ; Release sur les quatre
 plateformes) vérifie dans la page : `require` et `process` absents, contexte sécurisé, WebCrypto
@@ -143,8 +143,8 @@ Téléphones et tablettes restent sur le navigateur (CA installée comme avant, 
 - Taille : ≈ 120 à 170 Mo installés (Electron + exécutable SEA).
 - Installation par utilisateur : pas de règle de pare-feu Windows préposée ; l'invite du système
   doit être acceptée (réseaux privés).
-- Pas de signature d'éditeur ni de notarisation (décision du client, ADR 0002) ; pas de mise à jour
-  automatique.
+- Pas de signature d'éditeur ni de notarisation (décision du client, ADR 0002). Mises à jour
+  proposées et installées par l'application depuis 0.3.0 (ADR 0081).
 - Le test de démarrage complet tourne en CI sur Linux et, dans le workflow Release, sur Windows et
   macOS (construction de test puis paquet livré) ; la recette manuelle du guide reste nécessaire
   (caméra, invite du pare-feu, désinstallation).
@@ -213,7 +213,8 @@ Rapport : `docs/securite/rapport-redteam-3.md` (section « Corrections » : comm
 - **RT3-10 — arrêt propre.** Option serveur `--stdin-control` : ligne `arret <jeton>` (jeton de
   32 octets par lancement, transmis par l'environnement) ou fermeture du tube (application
   arrêtée ou plantée : plus de serveur orphelin) → arrêt propre ; arrêt forcé après 8 s.
-- **RT3-11 — mises à jour (documenté, non modifié).** Toujours aucune requête sortante : pas
+- **RT3-11 — mises à jour (documenté ; révisé en 0.3.0 par l'ADR 0081 à la demande du client :
+  recherche activée par défaut, désactivable, source fixe GitHub, manifeste signé).** Texte d'origine : Toujours aucune requête sortante : pas
   d'auto-update ni d'avis de nouvelle version (désactivé par défaut faute de serveur de
   publication ; une future option devra rester désactivée par défaut et ne contacter qu'une
   adresse configurée par l'administrateur). La version est affichée dans Administration ›

@@ -94,6 +94,7 @@ describe('empaquetage de l’application de bureau', () => {
     expect(pkg.scripts['dist:test']).toMatch(/--test-hooks/);
     const release = read('../../.github/workflows/release.yml');
     expect(release).toMatch(/smoke\.mjs --production/);
+    expect(release).toMatch(/smoke\.mjs --mise-a-jour/);
     // La construction de test est supprimée avant la construction des paquets livrés.
     expect(release.indexOf('dist:test')).toBeLessThan(release.indexOf('rm -rf desktop/release'));
     expect(release.indexOf('rm -rf desktop/release')).toBeLessThan(
@@ -101,7 +102,7 @@ describe('empaquetage de l’application de bureau', () => {
     );
     const ci = read('../../.github/workflows/ci.yml');
     expect(ci).toMatch(/npm audit --audit-level=high\n/);
-    for (const mode of ['--imposteur', '--serveur-altere', '--production']) {
+    for (const mode of ['--imposteur', '--serveur-altere', '--production', '--mise-a-jour']) {
       expect(ci).toContain(`smoke.mjs ${mode}`);
     }
   });

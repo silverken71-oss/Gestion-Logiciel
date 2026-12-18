@@ -80,10 +80,13 @@ jobs:
           xvfb-run -a node desktop/scripts/smoke.mjs --imposteur --ipv6
       - name: RT3-07 — exécutable serveur modifié refusé
         run: xvfb-run -a node desktop/scripts/smoke.mjs --serveur-altere
+      - name: ADR 0081 — mises à jour (faux serveur de versions, signature, retour en arrière)
+        run: xvfb-run -a node desktop/scripts/smoke.mjs --mise-a-jour
       - name: Application empaquetée (répertoire, construction de test)
         run: |
           npm exec -w desktop -- electron-builder --config electron-builder.json --publish never --linux dir --x64
           xvfb-run -a node desktop/scripts/smoke.mjs "$PWD/desktop/release/linux-unpacked/GestionStock"
+          xvfb-run -a node desktop/scripts/smoke.mjs --mise-a-jour "$PWD/desktop/release/linux-unpacked/GestionStock"
       - name: Paquet livré (sans crochets de test, commutateurs dangereux refusés)
         run: |
           npm run build -w desktop

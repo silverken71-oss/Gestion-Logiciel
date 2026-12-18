@@ -39,6 +39,16 @@ let externalPromptOpen = false;
  */
 async function confirmExternal(contents: WebContents, url: string): Promise<void> {
   const target = externalLinkToOpen(url, allowedOrigins.get(contents) ?? 'gs-app://aucune');
+  if (!target) return;
+  await askOpenExternal(target, BrowserWindow.fromWebContents(contents));
+}
+
+/**
+ * Confirmation puis ouverture dans le navigateur du système (HTTPS sans identifiants seulement),
+ * une demande à la fois. Aussi utilisée par les mises à jour (page de la version, ADR 0081).
+ */
+export async function askOpenExternal(url: string, parent: BrowserWindow | null): Promise<void> {
+  const target = externalLinkToOpen(url, 'gs-app://aucune');
   if (!target || externalPromptOpen) return;
   externalPromptOpen = true;
   try {
@@ -52,7 +62,6 @@ async function confirmExternal(contents: WebContents, url: string): Promise<void
       cancelId: 1,
       noLink: true,
     };
-    const parent = BrowserWindow.fromWebContents(contents);
     const { response } = parent
       ? await dialog.showMessageBox(parent, options)
       : await dialog.showMessageBox(options);

@@ -18,6 +18,13 @@
  *   node desktop/scripts/smoke.mjs --serveur-altere [exécutable]
  *       RT3-07 : exécutable serveur modifié (un octet ajouté) → refus de le lancer.
  *
+ *   node desktop/scripts/smoke.mjs --mise-a-jour [exécutable]
+ *       ADR 0081 : faux serveur de versions HTTPS local (certificat de test accepté par la seule
+ *       construction de test, clé de signature jetable) : détection de la plus haute version
+ *       signée, refus d'une signature invalide, d'un retour en arrière (version du manifeste ≠
+ *       étiquette, versions inférieures), d'une redirection hors liste blanche et d'un fichier
+ *       d'empreinte différente ; téléchargement via redirection. Exige ssh-keygen et openssl.
+ *
  *   node desktop/scripts/smoke.mjs --production <exécutable empaqueté>
  *       paquet LIVRÉ (construction normale) : aucun crochet de test dans `app.asar` (RT3-04) et
  *       refus de `--remote-debugging-port`, `--js-flags`, `--proxy-server` (RT3-05) sans
@@ -27,10 +34,19 @@
  * Prérequis : Electron téléchargé (`npm run electron:install -w desktop`) et le serveur
  * (`npm run build:sea`, ou `node` >= 22.22 sans exécutable empaqueté).
  */
-import { spawn } from 'node:child_process';
-import { X509Certificate } from 'node:crypto';
-import { appendFileSync, copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash, randomBytes, X509Certificate } from 'node:crypto';
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer as createHttpServer, get } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
 import { createRequire } from 'node:module';
 import { connect, createServer } from 'node:net';
 import { clearInterval, setInterval } from 'node:timers';
@@ -140,6 +156,272 @@ if (flags.has('--production')) {
     console.log(`  ok : ${extra.join(' ')} refusé (code 3), port de débogage fermé`);
   }
   console.log('Paquet livré vérifié.');
+  process.exit(0);
+}
+
+// ------------------------------------------------------------------ mises à jour (ADR 0081)
+
+/** Exécute l'application de test en mode « recherche de mise à jour » et renvoie son résultat. */
+async function runUpdateCheck(env) {
+  const child = spawn(electron, baseArgs, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let output = '';
+  child.stdout.on('data', (c) => (output += c));
+  child.stderr.on('data', (c) => (output += c));
+  const timer = setTimeout(() => child.kill('SIGKILL'), 120_000);
+  await new Promise((resolve) => child.on('exit', resolve));
+  clearTimeout(timer);
+  const m = /GS_DESKTOP_SMOKE_MAJ (\{.*\})/.exec(output);
+  if (!m) die('résultat de la recherche de mise à jour absent', output);
+  return JSON.parse(m[1]);
+}
+
+if (flags.has('--mise-a-jour')) {
+  const tools = ['ssh-keygen', 'openssl'].filter(
+    (t) => spawnSync(t, ['version'], { stdio: 'ignore' }).error !== undefined,
+  );
+  if (tools.length > 0) {
+    console.log(`  (${tools.join(', ')} absent(s) : scénario ignoré)`);
+    process.exit(0);
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'gs-maj-'));
+  const NS = 'gestion-stock-mise-a-jour';
+  execFileSync('ssh-keygen', [
+    '-q',
+    '-t',
+    'ed25519',
+    '-N',
+    '',
+    '-C',
+    'test',
+    '-f',
+    join(dir, 'cle'),
+  ]);
+  execFileSync('ssh-keygen', [
+    '-q',
+    '-t',
+    'ed25519',
+    '-N',
+    '',
+    '-C',
+    'x',
+    '-f',
+    join(dir, 'autre'),
+  ]);
+  execFileSync(
+    'openssl',
+    [
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-days',
+      '2',
+      '-keyout',
+      join(dir, 'tls.key'),
+      '-out',
+      join(dir, 'tls.crt'),
+      '-subj',
+      '/CN=127.0.0.1',
+    ],
+    { stdio: 'ignore' },
+  );
+  const cert = readFileSync(join(dir, 'tls.crt'), 'utf8');
+  const pub = readFileSync(join(dir, 'cle.pub'), 'utf8').trim();
+  const sign = (text, key = 'cle') => {
+    const file = join(dir, `m-${randomBytes(4).toString('hex')}.json`);
+    writeFileSync(file, text);
+    execFileSync('ssh-keygen', ['-q', '-Y', 'sign', '-f', join(dir, key), '-n', NS, file], {
+      stdio: 'ignore',
+    });
+    return readFileSync(`${file}.sig`, 'utf8');
+  };
+  const current = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
+  const [maj, min] = current.split('.').map(Number);
+  const v = (dMinor) => `${maj}.${min + dMinor}.0`;
+  const older = min > 0 ? `${maj}.${min - 1}.0` : '0.0.1';
+  const platformKey =
+    process.platform === 'win32'
+      ? 'win-x64'
+      : process.platform === 'darwin'
+        ? `mac-${process.arch}`
+        : 'linux-x64';
+  const assetName = (version) => {
+    const base = `GestionStock-Application-${version}`;
+    return {
+      'win-x64': `${base}-win-x64.exe`,
+      'mac-arm64': `${base}-mac-arm64.zip`,
+      'mac-x64': `${base}-mac-x64.zip`,
+      'linux-x64': `${base}-linux-x86_64.AppImage`,
+    }[platformKey];
+  };
+  const payload = randomBytes(256 * 1024);
+  const manifest = (version, { content = payload } = {}) =>
+    JSON.stringify({
+      format: 1,
+      application: 'fr.gestion-stock.bureau',
+      version,
+      date: '2026-12-18',
+      notes: 'Notes de test',
+      fichiers: {
+        [platformKey]: {
+          nom: assetName(version),
+          taille: content.length,
+          sha256: createHash('sha256').update(content).digest('hex'),
+        },
+      },
+    });
+
+  // Scénario courant du faux serveur : { tags, files: { '<tag>/<nom>': contenu | {redirect} } }.
+  let scenario = { tags: [], files: {} };
+  const requests = [];
+  const srv = createHttpsServer({ key: readFileSync(join(dir, 'tls.key')), cert }, (req, res) => {
+    requests.push({ url: req.url, ua: req.headers['user-agent'], cookie: req.headers.cookie });
+    const port = srv.address().port;
+    if (req.url === '/releases') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(scenario.tags.map((t) => ({ tag_name: t, draft: false }))));
+      return;
+    }
+    if (req.url.startsWith('/objets/')) {
+      const body = scenario.files[decodeURIComponent(req.url.slice('/objets/'.length))];
+      res.writeHead(200);
+      res.end(body);
+      return;
+    }
+    const key = decodeURIComponent(req.url.replace(/^\/download\//, ''));
+    const entry = scenario.files[key];
+    if (entry === undefined) {
+      res.writeHead(404);
+      res.end();
+    } else if (entry.redirect) {
+      res.writeHead(302, { location: entry.redirect.replace('PORT', port) });
+      res.end();
+    } else if (key.endsWith('.json') || key.endsWith('.sig')) {
+      res.writeHead(200);
+      res.end(entry);
+    } else {
+      // Installateur : redirection vers le « stockage » (même origine autorisée).
+      res.writeHead(302, {
+        location: `https://127.0.0.1:${port}/objets/${encodeURIComponent(key)}`,
+      });
+      res.end();
+    }
+  });
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const base = `https://127.0.0.1:${srv.address().port}/`;
+  const updateEnv = {
+    ...process.env,
+    GS_DESKTOP_SMOKE: '1',
+    GS_DESKTOP_USER_DATA: join(dir, 'donnees'),
+    GS_DESKTOP_SMOKE_MAJ_URL: base,
+    GS_DESKTOP_SMOKE_MAJ_CLE: pub,
+    GS_DESKTOP_SMOKE_MAJ_CERT: new X509Certificate(cert).fingerprint256,
+  };
+  delete updateEnv.ELECTRON_RUN_AS_NODE;
+  const signed = (tag, version, opts) => {
+    const m = manifest(version, opts);
+    return { [`${tag}/mise-a-jour.json`]: m, [`${tag}/mise-a-jour.json.sig`]: sign(m) };
+  };
+  const check = (cond, message, result) => {
+    if (!cond) {
+      srv.close();
+      die(`${message} : ${JSON.stringify(result)}`);
+    }
+  };
+
+  // A : plus haute version valide choisie ; retour en arrière déguisé, signature altérée et
+  //     autre clé écartés ; téléchargement par redirection vérifié.
+  const bad = manifest(v(5));
+  const otherKey = manifest(v(4));
+  scenario = {
+    tags: [`v${older}`, `v${v(1)}`, `v${v(4)}`, `v${v(5)}`, 'v99.0.0'],
+    files: {
+      ...signed('v99.0.0', older),
+      [`v${v(5)}/mise-a-jour.json`]: bad.replace('Notes de test', 'Notes piégées'),
+      [`v${v(5)}/mise-a-jour.json.sig`]: sign(bad),
+      [`v${v(4)}/mise-a-jour.json`]: otherKey,
+      [`v${v(4)}/mise-a-jour.json.sig`]: sign(otherKey, 'autre'),
+      ...signed(`v${v(1)}`, v(1)),
+      [`v${v(1)}/${assetName(v(1))}`]: payload,
+      ...signed(`v${older}`, older),
+    },
+  };
+  let r = await runUpdateCheck(updateEnv);
+  check(r.version === v(1), 'A : version proposée inattendue', r);
+  check(r.telechargement === 'ok', 'A : téléchargement vérifié attendu', r);
+  check(
+    r.rejets.some((x) => /^v99\.0\.0 : version du manifeste/.test(x)),
+    'A : retour en arrière accepté',
+    r,
+  );
+  check(
+    r.rejets.some((x) => x.startsWith(`v${v(5)} : signature refusée`)),
+    'A : signature altérée acceptée',
+    r,
+  );
+  check(
+    r.rejets.some((x) => /autre clé/.test(x)),
+    'A : autre clé acceptée',
+    r,
+  );
+  check(
+    !requests.some((q) => q.url.startsWith(`/download/v${older}/`)),
+    'A : version inférieure demandée',
+    r,
+  );
+  check(
+    requests.every((q) => q.ua === 'GestionStock-MiseAJour' && q.cookie === undefined),
+    'A : User-Agent ou cookie inattendu',
+    requests,
+  );
+  console.log(
+    `  ok : ${v(1)} proposée et téléchargée (redirection) ; retour en arrière, signature altérée, autre clé refusés`,
+  );
+
+  // B : uniquement des versions inférieures ou égales signées, une supérieure sans signature.
+  scenario = {
+    tags: [`v${current}`, `v${older}`, `v${v(2)}`],
+    files: {
+      ...signed(`v${current}`, current),
+      ...signed(`v${older}`, older),
+      [`v${v(2)}/mise-a-jour.json`]: manifest(v(2)),
+    },
+  };
+  r = await runUpdateCheck(updateEnv);
+  check(r.version === null && !r.erreur, 'B : aucune version ne devait être proposée', r);
+  check(
+    r.rejets.some((x) => x.startsWith(`v${v(2)} : manifeste signé absent`)),
+    'B : sans signature',
+    r,
+  );
+  console.log('  ok : version non signée, égale ou inférieure jamais proposée');
+
+  // C : redirection vers un hôte hors liste blanche refusée ; fichier d'empreinte différente refusé.
+  scenario = {
+    tags: [`v${v(3)}`, `v${v(1)}`],
+    files: {
+      [`v${v(3)}/mise-a-jour.json`]: { redirect: 'https://localhost:PORT/download/x' },
+      ...signed(`v${v(1)}`, v(1)),
+      [`v${v(1)}/${assetName(v(1))}`]: Buffer.concat([payload.subarray(1), Buffer.from([0])]),
+    },
+  };
+  r = await runUpdateCheck(updateEnv);
+  check(
+    r.rejets.some((x) => /redirection refusée vers localhost/.test(x)),
+    'C : redirection acceptée',
+    r,
+  );
+  check(
+    /^erreur : empreinte SHA-256 différente/.test(r.telechargement ?? ''),
+    'C : fichier altéré accepté',
+    r,
+  );
+  console.log('  ok : redirection hors liste blanche et fichier altéré refusés');
+
+  srv.close();
+  rmSync(dir, { recursive: true, force: true });
+  console.log('Mises à jour vérifiées.');
   process.exit(0);
 }
 

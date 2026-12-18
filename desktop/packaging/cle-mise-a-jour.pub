@@ -1,0 +1,4 @@
+# Clé publique de signature des mises à jour (ADR 0081), embarquée dans l'application à la
+# construction. Une seule ligne « ssh-ed25519 … » ; sans elle, la recherche est désactivée.
+# La clé privée correspondante est le secret de dépôt GS_UPDATE_SIGNING_KEY (workflow Release).
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAkGEiNdwoCC6Yj7HROlR54wK45sV2NOh7NWtps5anPJ gestion-stock-mise-a-jour
